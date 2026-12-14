@@ -26,3 +26,10 @@
 - Identificación de vocabulario exclusivo de una fuente dentro de la muestra, con advertencia explícita para evitar interpretarlo como omisión deliberada.
 - Vista por publicación de los indicadores detectados y cronología de publicación.
 - Se explicita que el análisis no evalúa textos completos, veracidad ni intenciones editoriales.
+
+## Mejora de acceso a noticias — 2026-12-14
+- Se añadió un acceso directo «Ir a las noticias» desde el panel de indicadores.
+- Se renombró la navegación principal a «Noticias y coberturas» para hacer más evidente dónde está el contenido.
+- Los titulares visibles en cada tarjeta ahora son enlaces directos a la publicación original.
+- Cada titular muestra el medio, su orientación editorial, país y fecha.
+- Se mantiene el acceso al expediente comparativo para consultar todos los artículos agrupados.
