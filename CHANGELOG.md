@@ -33,3 +33,12 @@
 - Se conserva la traducción progresiva, la cola limitada, la caché IndexedDB y el original cuando falla la traducción.
 - Se elimina la dependencia de Docker y de servidores externos propios.
 - La caché central compartida no está incluida en esta versión.
+
+
+## PANORAMA 2.4 — Traducción gratuita sin tarjeta
+- Se eliminan las dependencias de Azure Translator y Google Cloud Translation.
+- Se integra MyMemory como proveedor principal y Apertium APy como respaldo público sin API key.
+- No se requiere tarjeta, cuenta de facturación, credenciales ni variables de entorno.
+- Se añade consulta de pares de idioma publicados por Apertium, límites de tamaño, timeout, límite temporal básico por IP y caché de proceso.
+- La interfaz conserva el original si ambos proveedores fallan y evita reintentos repetidos durante 15 minutos.
+- Se documentan límites reales y la ausencia de SLA de proveedores públicos gratuitos.

@@ -55,7 +55,13 @@ function ArticleTranslation({ article, compact = false, titleId }) {
     const source = `${language}\u241f${originalTitle}\u241f${originalSummary}`;
     let hash = 2166136261;
     for (let i = 0; i < source.length; i++) { hash ^= source.charCodeAt(i); hash = Math.imul(hash, 16777619); }
-    const cacheKey = `panorama:translation:v3:${(hash >>> 0).toString(36)}`;
+    const cacheKey = `panorama:translation:v4:${(hash >>> 0).toString(36)}`;
+    const cooldownKey = `${cacheKey}:retry-after`;
+    try {
+      const retryAfter = Number(localStorage.getItem(cooldownKey) || 0);
+      if (retryAfter > Date.now()) { setStatus('unavailable'); return; }
+      if (retryAfter) localStorage.removeItem(cooldownKey);
+    } catch { /* El almacenamiento local es opcional. */ }
     setStatus('loading');
     enqueueTranslation(cacheKey, async () => {
       const cached = await getTranslationCache(cacheKey);
@@ -68,10 +74,14 @@ function ArticleTranslation({ article, compact = false, titleId }) {
       if (!response.ok) throw new Error(data.error || 'Traducción no disponible');
       const result = { title: data.translations[0], summary: originalSummary ? data.translations[1] : '', engine: data.engine };
       await setTranslationCache(cacheKey, result);
+      try { localStorage.removeItem(cooldownKey); } catch { /* opcional */ }
       return result;
     }).then(result => {
       if (!cancelled) { setTranslated(result); setStatus('ready'); }
-    }).catch(() => { if (!cancelled) setStatus('unavailable'); });
+    }).catch(() => {
+      try { localStorage.setItem(cooldownKey, String(Date.now() + 15 * 60 * 1000)); } catch { /* opcional */ }
+      if (!cancelled) setStatus('unavailable');
+    });
     return () => { cancelled = true; };
   }, [language, originalTitle, originalSummary, isNearViewport]);
 
@@ -81,7 +91,7 @@ function ArticleTranslation({ article, compact = false, titleId }) {
     {language && language !== 'es' && <div className="translation-toolbar">
       <span className={`translation-state ${status}`}>{status === 'waiting' ? 'Traducción en espera' : status === 'loading' ? 'Traduciendo al español…' : status === 'ready' ? `Español · ${translated?.engine || 'caché'}` : status === 'unavailable' ? 'Traducción no disponible · original' : 'Original en español'}</span>
       {status === 'ready' && <button type="button" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? 'Ver en español' : 'Ver original'}</button>}
-      {status === 'unavailable' && <span className="translation-retry-note">Se conserva el original. La traducción podrá reintentarse al volver a consultar la noticia.</span>}
+      {status === 'unavailable' && <span className="translation-retry-note">Se conserva el original. Se evitarán reintentos repetidos durante 15 minutos.</span>}
     </div>}
     <TitleTag id={titleId}>{useTranslation ? translated.title : originalTitle}</TitleTag>
     {(useTranslation ? translated.summary : originalSummary) && <p>{useTranslation ? translated.summary : originalSummary}</p>}

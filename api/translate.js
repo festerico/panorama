@@ -1,96 +1,178 @@
-// Azure Translator F0 primary; Google Cloud Translation Basic v2 fallback.
-// Credentials stay server-side. Google is opt-in until a hard provider quota is configured.
+// PANORAMA free translation gateway.
+// No API keys, billing account, card, or paid-provider fallback is used.
+// Provider order: MyMemory (free public API) -> Apertium public APy (when pair exists).
 const memoryCache = new Map();
-const CACHE_LIMIT = 1200;
-const MAX_TEXT_LENGTH = 12000;
-const DEFAULT_TIMEOUT_MS = 10000;
+const CACHE_LIMIT = 1800;
+const MAX_TEXT_LENGTH = 2500;
+const MAX_TOTAL_LENGTH = 3000;
+const REQUEST_TIMEOUT_MS = 9000;
+const RATE_WINDOW_MS = 60_000;
+const RATE_LIMIT = 35;
+const rateBuckets = new Map();
+let apertiumPairsCache = { expires: 0, pairs: new Set() };
+
+const APERTIUM_CODES = {
+  en: 'eng', es: 'spa', fr: 'fra', de: 'deu', it: 'ita', pt: 'por', ca: 'cat',
+  gl: 'glg', oc: 'oci', ro: 'ron', eo: 'epo', cy: 'cym', eu: 'eus', ar: 'ara',
+  ru: 'rus', uk: 'ukr', be: 'bel', pl: 'pol', cs: 'ces', sk: 'slk', bg: 'bul',
+  mk: 'mkd', sr: 'srp', hr: 'hrv', bs: 'bos', sl: 'slv', nl: 'nld', da: 'dan',
+  sv: 'swe', nb: 'nob', nn: 'nno', fi: 'fin', is: 'isl', el: 'ell', tr: 'tur',
+  he: 'heb', fa: 'fas', hi: 'hin', bn: 'ben', id: 'ind', ms: 'msa', vi: 'vie',
+  th: 'tha', zh: 'zho', ja: 'jpn', ko: 'kor'
+};
 
 function cacheSet(key, value) {
   memoryCache.set(key, value);
   if (memoryCache.size > CACHE_LIMIT) memoryCache.delete(memoryCache.keys().next().value);
 }
-function fail(res, status, error, extra = {}) { return res.status(status).json({ error, ...extra }); }
-async function timedFetch(url, options, timeoutMs) {
+function fail(res, status, error, extra = {}) {
+  return res.status(status).json({ error, ...extra });
+}
+async function timedFetch(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try { return await fetch(url, { ...options, signal: controller.signal }); }
-  finally { clearTimeout(timer); }
+  try {
+    return await fetch(url, { ...options, signal: controller.signal, headers: { 'User-Agent': 'PANORAMA-news/2.4 (free translation gateway)', ...(options.headers || {}) } });
+  } finally { clearTimeout(timer); }
 }
-function langCode(language) { return String(language || '').toLowerCase().slice(0, 2); }
-
-async function azureTranslate(texts, source) {
-  const key = process.env.AZURE_TRANSLATOR_KEY;
-  if (!key) throw new Error('Azure no configurado');
-  const endpoint = process.env.AZURE_TRANSLATOR_ENDPOINT || 'https://api.cognitive.microsofttranslator.com';
-  const url = new URL('/translate', endpoint);
-  url.searchParams.set('api-version', '3.0'); url.searchParams.set('from', source); url.searchParams.set('to', 'es');
-  const headers = { 'Content-Type': 'application/json; charset=UTF-8', 'Ocp-Apim-Subscription-Key': key };
-  if (process.env.AZURE_TRANSLATOR_REGION) headers['Ocp-Apim-Subscription-Region'] = process.env.AZURE_TRANSLATOR_REGION;
-  const response = await timedFetch(url, { method: 'POST', headers, body: JSON.stringify(texts.map(text => ({ text }))) }, Number(process.env.AZURE_TRANSLATOR_TIMEOUT_MS || DEFAULT_TIMEOUT_MS));
-  if (!response.ok) { const error = new Error(`Azure respondió ${response.status}`); error.status = response.status; throw error; }
-  const data = await response.json();
-  const translations = Array.isArray(data) ? data.map(item => item?.translations?.[0]?.text) : [];
-  if (translations.length !== texts.length || translations.some(value => typeof value !== 'string' || !value.trim())) throw new Error('Azure devolvió una respuesta incompleta');
-  return translations;
+function normalizeLanguage(language) { return String(language || '').trim().toLowerCase().split(/[-_]/)[0]; }
+function decodeEntities(value) {
+  return String(value).replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (match, entity) => {
+    const key = entity.toLowerCase();
+    if (key[0] === '#') {
+      const number = key[1] === 'x' ? parseInt(key.slice(2), 16) : parseInt(key.slice(1), 10);
+      return Number.isFinite(number) ? String.fromCodePoint(Math.min(number, 0x10ffff)) : match;
+    }
+    return ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' })[key] || match;
+  });
+}
+function splitUtf8(text, maxBytes = 380) {
+  const words = String(text).match(/\S+\s*/gu) || [];
+  const chunks = [];
+  let current = '';
+  const bytes = value => new TextEncoder().encode(value).length;
+  for (const word of words) {
+    if (bytes(word) > maxBytes) {
+      if (current) { chunks.push(current.trimEnd()); current = ''; }
+      let piece = '';
+      for (const char of word) {
+        if (piece && bytes(piece + char) > maxBytes) { chunks.push(piece); piece = ''; }
+        piece += char;
+      }
+      if (piece) chunks.push(piece.trimEnd());
+      continue;
+    }
+    if (current && bytes(current + word) > maxBytes) { chunks.push(current.trimEnd()); current = ''; }
+    current += word;
+  }
+  if (current.trim()) chunks.push(current.trimEnd());
+  return chunks.length ? chunks : [''];
+}
+function rateLimit(req) {
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const ip = forwarded || req.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+  const bucket = rateBuckets.get(ip);
+  if (!bucket || now - bucket.start >= RATE_WINDOW_MS) {
+    rateBuckets.set(ip, { start: now, count: 1 });
+    return true;
+  }
+  bucket.count += 1;
+  return bucket.count <= RATE_LIMIT;
 }
 
-async function googleTranslate(texts, source) {
-  const key = process.env.GOOGLE_TRANSLATE_API_KEY;
-  if (!key) throw new Error('Google no configurado');
-  const url = new URL('https://translation.googleapis.com/language/translate/v2'); url.searchParams.set('key', key);
-  const response = await timedFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify({ q: texts, source, target: 'es', format: 'text' }) }, Number(process.env.GOOGLE_TRANSLATOR_TIMEOUT_MS || DEFAULT_TIMEOUT_MS));
-  if (!response.ok) { const error = new Error(`Google respondió ${response.status}`); error.status = response.status; throw error; }
+async function myMemoryTranslate(text, source) {
+  const chunks = splitUtf8(text);
+  const output = [];
+  // Keep a small concurrency window while preserving chunk order.
+  for (let index = 0; index < chunks.length; index += 3) {
+    const batch = chunks.slice(index, index + 3);
+    const translatedBatch = await Promise.all(batch.map(async chunk => {
+      const url = new URL('https://api.mymemory.translated.net/get');
+      url.searchParams.set('q', chunk);
+      url.searchParams.set('langpair', `${source}|es`);
+      const response = await timedFetch(url, {}, 5000);
+      if (!response.ok) { const error = new Error(`MyMemory respondió ${response.status}`); error.status = response.status; throw error; }
+      const data = await response.json();
+      const translated = data?.responseData?.translatedText;
+      if (Number(data?.responseStatus) !== 200 || typeof translated !== 'string' || !translated.trim()) throw new Error(data?.responseDetails || 'MyMemory no devolvió una traducción válida');
+      return decodeEntities(translated);
+    }));
+    output.push(...translatedBatch);
+  }
+  return output.join(' ');
+}
+
+async function getApertiumPairs() {
+  if (apertiumPairsCache.expires > Date.now() && apertiumPairsCache.pairs.size) return apertiumPairsCache.pairs;
+  const response = await timedFetch('https://apertium.org/apy/listPairs', {}, 6000);
+  if (!response.ok) throw new Error(`Apertium listPairs respondió ${response.status}`);
   const data = await response.json();
-  const translations = data?.data?.translations?.map(item => item?.translatedText);
-  if (!Array.isArray(translations) || translations.length !== texts.length || translations.some(value => typeof value !== 'string' || !value.trim())) throw new Error('Google devolvió una respuesta incompleta');
-  return translations;
+  const pairs = new Set((data?.responseData || []).map(item => `${item.sourceLanguage}-${item.targetLanguage}`.toLowerCase()));
+  apertiumPairsCache = { expires: Date.now() + 6 * 60 * 60 * 1000, pairs };
+  return pairs;
+}
+async function apertiumTranslate(text, source) {
+  const sourceCode = APERTIUM_CODES[source];
+  if (!sourceCode) throw new Error(`Apertium no tiene código configurado para ${source}`);
+  const pairs = await getApertiumPairs();
+  const pair = `${sourceCode}-spa`;
+  if (!pairs.has(pair)) throw new Error(`Apertium no publica el par ${sourceCode}-spa`);
+  const url = new URL('https://apertium.org/apy/translate');
+  url.searchParams.set('langpair', `${sourceCode}|spa`);
+  url.searchParams.set('q', text);
+  url.searchParams.set('format', 'txt');
+  const response = await timedFetch(url, {}, 12_000);
+  if (!response.ok) { const error = new Error(`Apertium respondió ${response.status}`); error.status = response.status; throw error; }
+  const data = await response.json();
+  const translated = data?.responseData?.translatedText;
+  if (Number(data?.responseStatus) !== 200 || typeof translated !== 'string' || !translated.trim()) throw new Error(data?.responseDetails || 'Apertium no devolvió una traducción válida');
+  return decodeEntities(translated);
 }
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'GET') return res.status(200).json({
-    status: 'ok',
-    providers: {
-      azure: { configured: Boolean(process.env.AZURE_TRANSLATOR_KEY), role: 'primary' },
-      google: { configured: Boolean(process.env.GOOGLE_TRANSLATE_API_KEY) && process.env.GOOGLE_TRANSLATE_ENABLED === 'true', enabled: process.env.GOOGLE_TRANSLATE_ENABLED === 'true', role: 'fallback' }
-    },
-    note: 'La configuración no garantiza disponibilidad ni cuota.'
+    status: 'ready', mode: 'public-free-apis', credentialsRequired: false, billingRequired: false,
+    providers: [
+      { name: 'MyMemory', role: 'primary', apiKeyRequired: false, publishedFreeLimit: '5.000 caracteres/día anónimos; 50.000 con email' },
+      { name: 'Apertium', role: 'fallback', apiKeyRequired: false, publishedFreeLimit: 'API pública; pares de idiomas y disponibilidad variables' }
+    ],
+    note: 'Sin tarjeta, claves ni facturación. Los proveedores públicos pueden limitar o interrumpir el servicio; el original siempre permanece disponible.'
   });
   if (req.method !== 'POST') return fail(res, 405, 'Método no permitido');
+  if (!rateLimit(req)) return fail(res, 429, 'Se alcanzó el límite temporal de solicitudes. El original sigue disponible.', { code: 'LOCAL_RATE_LIMIT', retryAfterSeconds: 60 });
+
   const { texts, sourceLanguage, targetLanguage = 'es' } = req.body || {};
-  if (!Array.isArray(texts) || texts.length < 1 || texts.length > 2 || texts.some(text => typeof text !== 'string' || text.length > MAX_TEXT_LENGTH)) return fail(res, 400, 'Se requieren uno o dos textos válidos de hasta 12.000 caracteres.');
+  if (!Array.isArray(texts) || texts.length < 1 || texts.length > 2 || texts.some(text => typeof text !== 'string' || text.length > MAX_TEXT_LENGTH) || texts.reduce((sum, text) => sum + text.length, 0) > MAX_TOTAL_LENGTH) {
+    return fail(res, 400, 'Se requieren uno o dos textos válidos, con un máximo total de 16.000 caracteres.');
+  }
   if (targetLanguage !== 'es') return fail(res, 400, 'Por ahora el destino admitido es español.');
   if (!sourceLanguage || typeof sourceLanguage !== 'string' || sourceLanguage.length > 12) return fail(res, 400, 'Falta el idioma de origen.');
-  const source = langCode(sourceLanguage);
+  const source = normalizeLanguage(sourceLanguage);
   if (source === 'es') return res.status(200).json({ translations: texts, engine: 'original', cached: false });
   const cacheKey = `${source}|${texts.join('\u241f')}`;
   if (memoryCache.has(cacheKey)) return res.status(200).json({ ...memoryCache.get(cacheKey), cached: true });
+
   const failures = [];
+  try {
+    const translations = await Promise.all(texts.map(text => myMemoryTranslate(text, source)));
+    const result = { translations, engine: 'MyMemory (gratuito)', cached: false, fallback: false };
+    cacheSet(cacheKey, result);
+    return res.status(200).json(result);
+  } catch (error) {
+    failures.push({ engine: 'MyMemory', reason: error?.name === 'AbortError' ? 'timeout' : error?.message || 'fallo' });
+    console.warn('[PANORAMA translate] MyMemory:', failures.at(-1).reason);
+  }
 
-  if (process.env.AZURE_TRANSLATOR_KEY) {
-    try {
-      const translations = await azureTranslate(texts, source);
-      const result = { translations, engine: 'Azure Translator', cached: false, fallback: false };
-      cacheSet(cacheKey, result); return res.status(200).json(result);
-    } catch (error) {
-      failures.push({ engine: 'Azure Translator', reason: error?.name === 'AbortError' ? 'timeout' : error?.message || 'fallo' });
-      console.warn('[PANORAMA translate] Azure:', failures.at(-1).reason);
-      // A 429 can mean quota exhaustion. Do not consume Google quota in that case.
-      if (error?.status === 429) return fail(res, 503, 'Azure alcanzó su cuota o límite temporal. Se conserva el original.', { code: 'PROVIDER_LIMIT', retryAfterSeconds: 900, failures });
-    }
-  } else failures.push({ engine: 'Azure Translator', reason: 'no configurado' });
-
-  // Explicit opt-in only. Configure a provider-side quota before enabling to avoid paid overage.
-  if (process.env.GOOGLE_TRANSLATE_ENABLED === 'true' && process.env.GOOGLE_TRANSLATE_API_KEY) {
-    try {
-      const translations = await googleTranslate(texts, source);
-      const result = { translations, engine: 'Google Cloud Translation', cached: false, fallback: true };
-      cacheSet(cacheKey, result); return res.status(200).json(result);
-    } catch (error) {
-      failures.push({ engine: 'Google Cloud Translation', reason: error?.name === 'AbortError' ? 'timeout' : error?.message || 'fallo' });
-      console.warn('[PANORAMA translate] Google:', failures.at(-1).reason);
-      if (error?.status === 429) return fail(res, 503, 'Google alcanzó su cuota o límite temporal. Se conserva el original.', { code: 'PROVIDER_LIMIT', retryAfterSeconds: 1800, failures });
-    }
-  } else failures.push({ engine: 'Google Cloud Translation', reason: process.env.GOOGLE_TRANSLATE_ENABLED === 'true' ? 'no configurado' : 'respaldo deshabilitado hasta configurar un límite de gasto seguro' });
-  return fail(res, 503, 'La traducción no está disponible temporalmente. El artículo original sigue disponible.', { code: 'TRANSLATION_UNAVAILABLE', retryAfterSeconds: 900, failures });
+  try {
+    const translations = await Promise.all(texts.map(text => apertiumTranslate(text, source)));
+    const result = { translations, engine: 'Apertium (gratuito)', cached: false, fallback: true };
+    cacheSet(cacheKey, result);
+    return res.status(200).json(result);
+  } catch (error) {
+    failures.push({ engine: 'Apertium', reason: error?.name === 'AbortError' ? 'timeout' : error?.message || 'fallo' });
+    console.warn('[PANORAMA translate] Apertium:', failures.at(-1).reason);
+  }
+  return fail(res, 503, 'Los servicios gratuitos de traducción no están disponibles para este idioma en este momento. Se conserva el artículo original.', { code: 'TRANSLATION_UNAVAILABLE', retryAfterSeconds: 900, failures });
 }
