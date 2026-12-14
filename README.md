@@ -78,3 +78,5 @@ No requiere claves de IA, Groq ni Supabase.
 2. Ampliar y auditar los feeds por región.
 3. Corrección manual de temas, entidades y agrupaciones.
 4. Historial de acontecimientos y listas de seguimiento.
+### Etapa 4 — Panorama geopolítico
+La navegación incorpora «Panorama geopolítico», una vista regional construida con los países, territorios, organizaciones y regiones detectados en los titulares y resúmenes RSS. Permite filtrar acontecimientos por región y tema, consultar actores mencionados y abrir el expediente de comparación de cada cobertura. Los indicadores describen exclusivamente la muestra de feeds recuperada; no constituyen un mapa exhaustivo de conflictos ni una verificación independiente de los hechos.

@@ -50,3 +50,12 @@
 - Se incorpora una ficha editorial por cada medio con contexto, propiedad/control y financiación.
 - Se conserva el análisis de términos compartidos, dimensiones temáticas y cronología, con advertencias metodológicas explícitas.
 - La comparación se limita a los textos RSS disponibles: no determina veracidad, intención ni omisiones deliberadas.
+
+## 0.9.0 — Etapa 4: Panorama geopolítico
+- Nueva vista «Panorama geopolítico» integrada a la navegación principal.
+- Tablero regional dinámico basado en países, territorios, organizaciones y regiones detectados en los titulares y resúmenes RSS.
+- Indicadores de acontecimientos, artículos, regiones y coberturas con entidades identificadas.
+- Filtros combinables por región y área temática; acceso directo al expediente comparativo de cada acontecimiento.
+- Paneles de agenda temática y actores/territorios más mencionados.
+- Ampliado el diccionario de entidades geográficas y organizaciones internacionales.
+- Se explicita que los conteos reflejan la muestra de feeds y no un inventario completo ni una verificación factual.
