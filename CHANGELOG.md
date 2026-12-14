@@ -33,3 +33,20 @@
 - Los titulares visibles en cada tarjeta ahora son enlaces directos a la publicación original.
 - Cada titular muestra el medio, su orientación editorial, país y fecha.
 - Se mantiene el acceso al expediente comparativo para consultar todos los artículos agrupados.
+
+## Etapa 1 · Centro de noticias (14-12-2026)
+- La vista principal del feed ahora prioriza noticias individuales ordenadas por fecha de publicación.
+- Cada noticia muestra medio, país, idioma, tipo de fuente y orientación editorial.
+- Se agrega una vista rápida con resumen RSS, ficha contextual del medio y enlace al artículo original.
+- Se conserva el modo de coberturas agrupadas para comparar artículos sobre un mismo acontecimiento.
+- Se incorpora carga progresiva de 30 noticias para mantener la navegación manejable.
+- Se aclara que el resumen proviene del feed RSS y que la lectura completa pertenece al medio original.
+
+
+## Etapa 2 · Comparador de perspectivas (14-12-2026)
+- Se incorpora una matriz de lectura en paralelo dentro del expediente de cada acontecimiento.
+- Las publicaciones se ordenan por grupo de orientación editorial del medio, sin atribuir esa orientación automáticamente al artículo.
+- Cada tarjeta comparativa muestra medio, país, tipo de fuente, fecha, titular, resumen RSS y enlace al original.
+- Se incorpora una ficha editorial por cada medio con contexto, propiedad/control y financiación.
+- Se conserva el análisis de términos compartidos, dimensiones temáticas y cronología, con advertencias metodológicas explícitas.
+- La comparación se limita a los textos RSS disponibles: no determina veracidad, intención ni omisiones deliberadas.
