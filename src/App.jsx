@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { enqueueTranslation, getTranslationCache, setTranslationCache } from './translationQueue';
 import { mediaProfiles, profileFor } from './mediaProfiles';
-import { CompareButton, CompareTray } from './Compare';
+import { CrossView } from './CrossView';
 
 const topics = [
   { id:'all', label:'Todas las áreas' }, { id:'politics', label:'Política y diplomacia' },
@@ -118,73 +118,6 @@ const lensRules = [
   { id:'economic', label:'Economía y recursos', terms:['economy','economic','market','oil','gas','energy','trade','price','inflation','economía','mercado','petróleo','gas','energía','comercio','precios','inflación','inversión','suministro','exportación'] },
   { id:'political', label:'Política interna y poder', terms:['president','government','election','parliament','minister','opposition','party','vote','presidente','gobierno','elección','parlamento','ministro','oposición','partido','voto','congreso','administración','gabinete'] }
 ];
-function normalizedWords(value='') {
-  return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(word => word.length > 3 && !comparisonStopWords.has(word));
-}
-function analyzeCoverage(story) {
-  const articles = story.articles || [];
-  const bySource = articles.map(article => ({
-    article,
-    profile: profileFor(article.source),
-    words: new Set(normalizedWords(`${article.title || ''} ${article.summary || ''}`)),
-    text: `${article.title || ''} ${article.summary || ''}`.toLowerCase()
-  }));
-  const sourceWords = new Map();
-  bySource.forEach(({article,words}) => {
-    if (!sourceWords.has(article.source)) sourceWords.set(article.source, new Set());
-    words.forEach(word => sourceWords.get(article.source).add(word));
-  });
-  const frequency = new Map();
-  sourceWords.forEach(words => words.forEach(word => frequency.set(word, (frequency.get(word) || 0) + 1)));
-  const sourceCount = sourceWords.size;
-  const sharedTerms = [...frequency].filter(([,count]) => count >= Math.min(2, sourceCount)).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0])).slice(0,12);
-  const uniqueTerms = [...sourceWords].map(([source,words]) => ({
-    source, terms: [...words].filter(word => frequency.get(word) === 1).sort((a,b) => a.localeCompare(b)).slice(0,8)
-  })).filter(item => item.terms.length);
-  const lenses = bySource.map(({article,text}) => ({
-    source: article.source, title: article.title,
-    labels: lensRules.filter(rule => rule.terms.some(term => text.includes(term))).map(rule => rule.label)
-  }));
-  const sourceLenses = new Map();
-  lenses.forEach(item => {
-    if (!sourceLenses.has(item.source)) sourceLenses.set(item.source, new Set());
-    item.labels.forEach(label => sourceLenses.get(item.source).add(label));
-  });
-  const lensCounts = lensRules.map(rule => ({...rule, count:[...sourceLenses.values()].filter(labels => labels.has(rule.label)).length}))
-    .filter(item => item.count).sort((a,b) => b.count-a.count);
-  const timeline = [...articles].filter(item => item.pubDate && !Number.isNaN(new Date(item.pubDate).getTime()))
-    .sort((a,b) => new Date(a.pubDate)-new Date(b.pubDate));
-  const firstDate = timeline[0]?.pubDate;
-  const lastDate = timeline[timeline.length-1]?.pubDate;
-  const countries = [...new Set(articles.map(item => item.country).filter(Boolean))];
-  return { articles, bySource, sharedTerms, uniqueTerms, lenses, lensCounts, sourceCount, timeline, firstDate, lastDate, countries };
-}
-function CoverageAnalysis({story}) {
-  const analysis = analyzeCoverage(story);
-  const multiSource = analysis.sourceCount > 1;
-  return <section className="coverage-analysis">
-    <div className="analysis-kicker">ANÁLISIS COMPARATIVO · BASADO EN LOS TEXTOS RECUPERADOS</div>
-    <h3>Coincidencias y diferencias de cobertura</h3>
-    <p className="analysis-lead">Se comparan titulares y resúmenes RSS disponibles. Los resultados describen esta muestra concreta; no equivalen a un análisis de los artículos completos ni permiten inferir intenciones editoriales.</p>
-    {!multiSource && <div className="analysis-empty">Solo hay una fuente en esta cobertura. Se muestran sus datos, pero no es posible establecer coincidencias o diferencias entre medios.</div>}
-    <div className="analysis-stats"><div><strong>{analysis.sourceCount}</strong><span>Medios distintos</span></div><div><strong>{analysis.sharedTerms.length}</strong><span>Términos compartidos</span></div><div><strong>{analysis.lensCounts.length}</strong><span>Enfoques detectados</span></div></div>
-    <div className="analysis-columns">
-      <div className="analysis-panel"><h4>Temas y términos comunes</h4><p>Palabras presentes en más de una publicación de la muestra.</p>
-        {analysis.sharedTerms.length ? <div className="term-cloud">{analysis.sharedTerms.map(([word,count])=><span key={word}>{word}<b>{count}/{analysis.sourceCount}</b></span>)}</div> : <small className="muted-note">No hay términos comunes suficientes en los textos recuperados.</small>}
-      </div>
-      <div className="analysis-panel"><h4>Dimensiones destacadas</h4><p>Indicadores léxicos orientativos; no son etiquetas ideológicas.</p>
-        {analysis.lensCounts.length ? analysis.lensCounts.map(item=><div className="lens-row" key={item.id}><span>{item.label}</span><div className="lens-track"><i style={{width:`${Math.round(item.count/Math.max(1,analysis.sourceCount)*100)}%`}}/></div><b>{item.count}/{analysis.sourceCount}</b></div>) : <small className="muted-note">No se detectaron indicadores suficientes para estas dimensiones.</small>}
-      </div>
-    </div>
-    <div className="analysis-panel unique-panel"><h4>Vocabulario que aparece en una sola fuente</h4><p>Estos términos son exclusivos dentro de los titulares y resúmenes disponibles. No demuestran que otros medios hayan omitido deliberadamente esa información.</p>
-      {analysis.uniqueTerms.length ? <div className="unique-list">{analysis.uniqueTerms.map(item=><div key={item.source}><strong>{item.source}</strong><span>{item.terms.join(' · ')}</span></div>)}</div> : <small className="muted-note">No se encontraron términos exclusivos relevantes.</small>}
-    </div>
-    <div className="analysis-panel"><h4>Enfoque detectado por publicación</h4><div className="lens-source-list">{analysis.lenses.map((item,index)=><div key={`${item.source}-${index}`}><strong>{item.source}</strong><span>{item.labels.length ? item.labels.join(' · ') : 'Sin indicadores claros en el texto recuperado'}</span></div>)}</div></div>
-    <div className="analysis-panel timeline-panel"><h4>Secuencia temporal de publicaciones</h4>{analysis.timeline.length ? <ol>{analysis.timeline.map((article,index)=><li key={`${article.link}-${index}`}><time>{formatDate(article.pubDate)}</time><strong>{article.source}</strong><span>{article.title}</span></li>)}</ol> : <small className="muted-note">Las fuentes no proporcionaron fechas interpretables.</small>}</div>
-    <p className="analysis-method">Método: normalización de palabras, frecuencia entre fuentes, diccionario de indicadores temáticos y orden cronológico de fechas RSS. Se analizan solo los campos title y summary recuperados. Una palabra compartida no prueba que los medios sostengan la misma interpretación.</p>
-  </section>;
-}
-
 function PerspectiveMatrix({ story, onOpenSource }) {
   const grouped = spectrumOrder.map(key => ({
     key,
@@ -208,7 +141,6 @@ function PerspectiveMatrix({ story, onOpenSource }) {
               <ArticleTranslation article={article} compact />
               {!article.summary && <p className="muted-note">Este feed no proporcionó un resumen.</p>}
               {article.link && <a className="read-link" href={article.link} target="_blank" rel="noreferrer">Leer en el medio original ↗</a>}
-              <CompareButton article={article}/>
             </div>)}
           </article>)}
         </div>
@@ -228,13 +160,9 @@ function StoryDetail({ story, onClose, onOpenSource }) {
       <div className="modal-top"><span className="eyebrow">EXPEDIENTE DE COBERTURA · {story.topicLabel}</span><button className="icon-button" onClick={onClose} aria-label="Cerrar">×</button></div>
       {story.articles[0] ? <ArticleTranslation article={story.articles[0]} titleId="detail-title" /> : <h2 id="detail-title">{story.title}</h2>}
       <p className="detail-intro">{story.articles.length} artículos recuperados de {unique.length} medios distintos y {story.countryCount ?? new Set(story.articles.map(a=>a.country).filter(Boolean)).size} países de origen. La selección refleja los resultados disponibles en el feed, no la totalidad de la cobertura mundial.</p>
-      {story.topics?.length > 0 && <div className="detail-topic-list"><strong>Temas detectados</strong>{story.topics.map(item => <span key={item.id}>{item.label}</span>)}</div>}
-      {story.entities?.length > 0 && <div className="detail-topic-list"><strong>Países, territorios y actores identificados</strong>{story.entities.map(item => <span key={item.name}>{item.name} · {item.region}</span>)}</div>}
-      <CoverageAnalysis story={story}/>
-      <div className="detail-metrics"><div><strong>{story.articles.length}</strong><span>Artículos</span></div><div><strong>{unique.length}</strong><span>Medios</span></div><div><strong>{story.countryCount ?? new Set(story.articles.map(a=>a.country).filter(Boolean)).size}</strong><span>Países de origen</span></div><div><strong>{story.groupingConfidence === 'single' ? 'Único' : story.groupingConfidence === 'media' ? 'Media' : 'Baja'}</strong><span>Confianza de agrupación</span></div></div>
+      <PerspectiveMatrix story={story} onOpenSource={onOpenSource}/>
       <h3>Distribución de medios identificados</h3>
       <div className="detail-spectrum">{grouped.map(item => <div key={item.key}><span>{spectrumLabels[item.key]}</span><strong>{item.count} · {percent(item.count, unique.length)}%</strong><div className="track"><i className={item.key} style={{width:`${percent(item.count, unique.length)}%`}}/></div></div>)}</div>
-      <PerspectiveMatrix story={story} onOpenSource={onOpenSource}/>
       <div className="comparison-heading"><h3>Ficha editorial de las fuentes</h3><span>Contexto de cada publicación</span></div>
       <div className="detail-articles">{unique.map(profile => <article className="detail-article" key={profile.name}>
         <div className="detail-article-head"><strong>{profile.name}</strong><span>{profile.country} · {profile.kind}</span></div>
@@ -292,7 +220,7 @@ function ArticleCard({ article, onRead }) {
     <div className="article-card-source"><strong>{profile.name}</strong><SpectrumTag profile={profile}/></div>
     <ArticleTranslation article={article} compact />
     <div className="article-card-meta"><span>{article.country || profile.country}</span><span>{article.language?.toUpperCase() || 'Idioma no indicado'}</span><span>{profile.kind}</span></div>
-    <div className="article-card-actions"><button className="open-story" onClick={onRead}>Vista rápida y ficha del medio →</button>{article.link && <a href={article.link} target="_blank" rel="noreferrer">Ir al original ↗</a>}<CompareButton article={article}/></div>
+    <div className="article-card-actions"><button className="open-story" onClick={onRead}>Vista rápida y ficha del medio →</button>{article.link && <a href={article.link} target="_blank" rel="noreferrer">Ir al original ↗</a>}</div>
   </article>;
 }
 
@@ -514,6 +442,7 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar"><a className="brand" href="#top"><span className="brand-mark">P</span><span>PANORAMA<small>EL MUNDO, DESDE DISTINTAS PERSPECTIVAS</small></span></a><div className="top-actions"><span className="live-indicator">AGREGADOR INTERNACIONAL</span><button className="refresh" onClick={loadNews} disabled={loading}>{loading ? 'Actualizando…' : '↻ Actualizar'}</button></div></header>
     <main id="top">
+      <CrossView articles={allArticles}/>
       <section className="hero"><div className="hero-copy"><div className="eyebrow">ACTUALIDAD INTERNACIONAL · VERSIÓN 2.2</div><h1>Una noticia.<br/><em>Distintas perspectivas.</em></h1><p>Compará cómo distintos medios informan sobre los mismos acontecimientos. Conocé quién publica, qué tipo de medio es y cuál es su contexto editorial.</p><div className="hero-stats"><span>COBERTURA INTERNACIONAL</span><i></i><span>FUENTES MULTILINGÜES</span><i></i><span>FUENTES IDENTIFICADAS</span></div></div><div className="hero-index"><span>ÍNDICE</span><strong>01—10</strong><small>POLÍTICA<br/>ECONOMÍA<br/>CONFLICTOS<br/>CIENCIA Y MÁS</small></div></section>
       <nav className="main-nav"><button className={view==='coverage'?'selected':''} onClick={()=>setView('coverage')}>Noticias y coberturas <span>01</span></button><button className={view==='compare'?'selected':''} onClick={()=>setView('compare')}>Comparador de acontecimientos <span>02</span></button><button className={view==='blindspots'?'selected':''} onClick={()=>setView('blindspots')}>Cobertura desigual <span>03</span></button><button className={view==='sources'?'selected':''} onClick={()=>setView('sources')}>Directorio de medios <span>04</span></button><button className={view==='geopolitics'?'selected':''} onClick={()=>setView('geopolitics')}>Panorama geopolítico <span>05</span></button><button className={view==='trends'?'selected':''} onClick={()=>setView('trends')}>Observatorio de tendencias <span>06</span></button></nav>
       {view === 'coverage' && <>
@@ -538,7 +467,6 @@ export default function App() {
     <footer><strong>PANORAMA</strong><span>Informarse también es conocer quién informa.</span><small>Proyecto personal · Versión 2.2 · Observatorio internacional de medios y coberturas</small></footer>
     {selectedSource && <div className="modal-backdrop source-backdrop" role="presentation" onMouseDown={e=>e.target===e.currentTarget&&setSelectedSource(null)}><section className="detail-modal source-detail" role="dialog" aria-modal="true" aria-labelledby="source-detail-title"><div className="modal-top"><span className="eyebrow">ARCHIVO DEL MEDIO · TODAS LAS NOTICIAS DISPONIBLES</span><button className="icon-button" onClick={()=>setSelectedSource(null)} aria-label="Cerrar">×</button></div><h2 id="source-detail-title">{selectedSourceProfile?.name}</h2><SourceProfile source={selectedSource}/><div className="source-detail-stats"><strong>{selectedSourceArticles.length}</strong><span>publicaciones que coinciden con los filtros</span><strong>{new Set(allArticles.filter(a=>profileFor(a.source).name===selectedSource).map(a=>a.story.id)).size}</strong><span>acontecimientos cubiertos</span></div><div className="source-detail-filters"><input value={sourceArticleQuery} onChange={e=>setSourceArticleQuery(e.target.value)} placeholder="Buscar en las noticias de este medio…" aria-label="Buscar noticias del medio"/><select value={sourceTopicFilter} onChange={e=>setSourceTopicFilter(e.target.value)} aria-label="Filtrar noticias por tema"><option value="all">Todos los temas</option>{topics.filter(t=>t.id!=='all').map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></div><div className="source-news-list">{selectedSourceArticles.map((article,index)=><article className="source-news-item" key={`${article.link||article.title}-${index}`}><span className="eyebrow">{article.topicLabel || article.story.topicLabel} · {formatDate(article.pubDate)}</span><ArticleTranslation article={article} compact /><div className="source-news-actions"><button className="open-story" onClick={()=>{setSelectedArticle(article);setSelectedSource(null)}}>Lectura rápida →</button><button className="open-story" onClick={()=>{setSelectedStory(article.story);setSelectedSource(null)}}>Ver acontecimiento →</button>{article.link&&<a href={article.link} target="_blank" rel="noreferrer">Original ↗</a>}</div></article>)}{!selectedSourceArticles.length&&<div className="state">No hay noticias de este medio que coincidan con los filtros actuales.</div>}</div></section></div>}
     <StoryDetail story={selectedStory} onClose={()=>setSelectedStory(null)} onOpenSource={name=>{setSelectedStory(null);setSelectedSource(name);setSourceArticleQuery('');setSourceTopicFilter('all')}}/>
-    <CompareTray/>
     <ArticleReader article={selectedArticle} onClose={()=>setSelectedArticle(null)} onCompare={()=>{const story=selectedArticle?.story;setSelectedArticle(null);if(story)setSelectedStory(story);}}/>
   </div>;
 }

@@ -3,6 +3,9 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
+    "api/analyze.js": {
+      "maxDuration": 60
+    },
     "api/news.js": {
       "maxDuration": 30
     },
