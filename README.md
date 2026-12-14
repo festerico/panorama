@@ -80,3 +80,12 @@ No requiere claves de IA, Groq ni Supabase.
 4. Historial de acontecimientos y listas de seguimiento.
 ### Etapa 4 — Panorama geopolítico
 La navegación incorpora «Panorama geopolítico», una vista regional construida con los países, territorios, organizaciones y regiones detectados en los titulares y resúmenes RSS. Permite filtrar acontecimientos por región y tema, consultar actores mencionados y abrir el expediente de comparación de cada cobertura. Los indicadores describen exclusivamente la muestra de feeds recuperada; no constituyen un mapa exhaustivo de conflictos ni una verificación independiente de los hechos.
+
+
+## Mapa geopolítico interactivo
+
+La vista geopolítica carga polígonos de países en GeoJSON desde el catálogo público geojson.xyz, derivados de Natural Earth (escala 1:110m). La cartografía se representa en SVG dentro del navegador, sin API key ni dependencia de un proveedor de mapas comerciales. Permite seleccionar países, consultar noticias relacionadas, ampliar/reducir y volver a la vista mundial.
+
+**Criterio de vinculación:** un país se asocia a una noticia cuando aparece en el título, resumen RSS o entidades detectadas. El punto mostrado es el centro aproximado del territorio y no una coordenada del acontecimiento. Para mostrar ubicaciones exactas en futuras versiones se necesitarán coordenadas verificadas por noticia. La cobertura depende de los feeds disponibles.
+
+Datos cartográficos: Natural Earth, distribución GeoJSON mediante geojson.xyz.

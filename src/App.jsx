@@ -240,56 +240,75 @@ function geopoliticalRegion(region='') {
   if (value.includes('internacional')) return 'Internacional';
   return 'Sin región identificada';
 }
+const countryAliases = {
+  'Argentina':['argentina','buenos aires','milei'], 'Ukraine':['ucrania','ukraine','kyiv','kiev'],
+  'Israel':['israel','tel aviv','jerusalem','jerusalen','gaza','hamas'], 'China':['china','beijing','pekin','taiwan'],
+  'United States of America':['estados unidos','united states','washington','white house'],
+  'Russia':['rusia','russia','moscu','moscow','kremlin'], 'Iran':['iran','teheran','tehran'],
+  'Palestine':['palestina','palestinian','palestinos'], 'Lebanon':['libano','lebanon','beirut'],
+  'Syria':['siria','syria','damascus'], 'Brazil':['brasil','brazil'], 'United Kingdom':['reino unido','united kingdom','britain','londres','london'],
+  'France':['francia','france','paris'], 'Germany':['alemania','germany','berlin'], 'India':['india','nueva delhi','new delhi'],
+  'Japan':['japon','japan','tokyo'], 'Mexico':['mexico','méxico'], 'Venezuela':['venezuela','caracas'],
+  'Colombia':['colombia','bogota','bogotá'], 'South Korea':['corea del sur','south korea','seul','seoul'],
+  'North Korea':['corea del norte','north korea','pyongyang'], 'Turkey':['turquia','turkey','ankara','istanbul'],
+  'Saudi Arabia':['arabia saudita','saudi arabia','riyadh'], 'South Africa':['sudafrica','south africa'],
+  'Australia':['australia','canberra','sydney'], 'Canada':['canada','ottawa'], 'Spain':['españa','espana','spain','madrid']
+};
+const countryNameMap = {'United States of America':'Estados Unidos','Russian Federation':'Rusia','Türkiye':'Turquía','Iran (Islamic Republic of)':'Irán','Democratic Republic of the Congo':'República Democrática del Congo','Republic of the Congo':'República del Congo','Syrian Arab Republic':'Siria','Lao PDR':'Laos','Korea':'Corea del Sur','Dem. Rep. Korea':'Corea del Norte','Viet Nam':'Vietnam','Côte d’Ivoire':'Costa de Marfil','United Kingdom':'Reino Unido'};
+function storyMatchesCountry(story, country) {
+  const name = country.properties?.ADMIN || country.properties?.name || '';
+  const aliases = countryAliases[name] || [name.toLowerCase()];
+  const haystack = `${story.title || ''} ${story.summary || ''} ${(story.entities || []).map(e=>e.name).join(' ')} ${(story.articles || []).map(a=>`${a.title || ''} ${a.summary || ''}`).join(' ')}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  return aliases.some(alias => haystack.includes(alias.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')));
+}
+function countryCenter(feature) {
+  const geometry=feature.geometry; let points=[];
+  const collect = coords => { if (typeof coords[0] === 'number') points.push(coords); else coords.forEach(collect); };
+  collect(geometry.coordinates); if(!points.length)return [0,0];
+  return [points.reduce((a,p)=>a+p[0],0)/points.length,points.reduce((a,p)=>a+p[1],0)/points.length];
+}
+function geoPath(feature) {
+  const project = ([lon,lat]) => [((lon+180)/360)*1000, ((90-lat)/180)*500];
+  const ringPath = ring => ring.map((pt,i)=>{const [x,y]=project(pt);return `${i?'L':'M'}${x.toFixed(1)},${y.toFixed(1)}`}).join(' ')+' Z';
+  const polygonPath = poly => poly.map(ringPath).join(' ');
+  const g=feature.geometry; return g.type==='Polygon'?polygonPath(g.coordinates):g.type==='MultiPolygon'?g.coordinates.map(polygonPath).join(' '):'';
+}
 function GeopoliticalDashboard({ stories, onOpenStory }) {
-  const [regionFilter, setRegionFilter] = useState('all');
-  const [topicFilter, setTopicFilter] = useState('all');
-  const geoStories = useMemo(() => stories.map(story => {
-    const regions = [...new Set((story.regions || []).map(geopoliticalRegion))];
-    const entities = story.entities || [];
-    return { ...story, geoRegions: regions.length ? regions : ['Sin región identificada'], geoEntities: entities };
-  }).filter(story => (regionFilter === 'all' || story.geoRegions.includes(regionFilter)) && (topicFilter === 'all' || story.topic === topicFilter || (story.topics || []).some(t => t.id === topicFilter))), [stories, regionFilter, topicFilter]);
-  const regionStats = geoRegions.map(region => ({ ...region, count: geoStories.filter(story => story.geoRegions.includes(region.id)).length, articles: geoStories.reduce((n, story) => n + (story.geoRegions.includes(region.id) ? story.articles.length : 0), 0) })).filter(region => region.count).sort((a,b) => b.count-a.count);
-  const topicStats = topics.filter(t => t.id !== 'all').map(t => ({...t, count:geoStories.filter(story => story.topic === t.id || (story.topics || []).some(x => x.id === t.id)).length})).filter(t => t.count).sort((a,b)=>b.count-a.count).slice(0,7);
-  const identified = geoStories.filter(story => story.geoEntities.length);
-  const uniqueEntities = [...new Map(identified.flatMap(story => story.geoEntities.map(entity => [entity.name, {...entity, storyCount: identified.filter(s => s.geoEntities.some(e => e.name === entity.name)).length}]))).values()];
+  const [regionFilter, setRegionFilter] = useState('all'); const [topicFilter, setTopicFilter] = useState('all');
+  const [countries,setCountries]=useState([]); const [mapStatus,setMapStatus]=useState('loading'); const [selectedCountry,setSelectedCountry]=useState(null); const [zoom,setZoom]=useState(1);
+  useEffect(()=>{let alive=true;fetch('https://d2ad6b4ur7yvpq.cloudfront.net/naturalearth-3.3.0/ne_110m_admin_0_countries.geojson').then(r=>{if(!r.ok)throw new Error('No se pudo cargar la cartografía');return r.json()}).then(data=>{if(alive){setCountries(data.features||[]);setMapStatus('ready')}}).catch(()=>{if(alive)setMapStatus('error')});return()=>{alive=false}},[]);
+  const geoStories = useMemo(() => stories.map(story => {const regions=[...new Set((story.regions||[]).map(geopoliticalRegion))];return {...story,geoRegions:regions.length?regions:['Sin región identificada'],geoEntities:story.entities||[]};}).filter(story=>(regionFilter==='all'||story.geoRegions.includes(regionFilter))&&(topicFilter==='all'||story.topic===topicFilter||(story.topics||[]).some(t=>t.id===topicFilter))),[stories,regionFilter,topicFilter]);
+  const selectedStories = useMemo(()=>selectedCountry?stories.filter(s=>storyMatchesCountry(s,selectedCountry)):[],[stories,selectedCountry]);
+  const countryEvents = useMemo(()=>countries.map(country=>({country,stories:stories.filter(s=>storyMatchesCountry(s,country))})).filter(x=>x.stories.length),[countries,stories]);
+  const regionStats=geoRegions.map(region=>({...region,count:geoStories.filter(s=>s.geoRegions.includes(region.id)).length,articles:geoStories.reduce((n,s)=>n+(s.geoRegions.includes(region.id)?s.articles.length:0),0)})).filter(r=>r.count).sort((a,b)=>b.count-a.count);
+  const topicStats=topics.filter(t=>t.id!=='all').map(t=>({...t,count:geoStories.filter(s=>s.topic===t.id||(s.topics||[]).some(x=>x.id===t.id)).length})).filter(t=>t.count).sort((a,b)=>b.count-a.count).slice(0,7);
+  const identified=geoStories.filter(s=>s.geoEntities.length); const uniqueEntities=[...new Map(identified.flatMap(s=>s.geoEntities.map(e=>[e.name,{...e,storyCount:identified.filter(x=>x.geoEntities.some(y=>y.name===e.name)).length}]))).values()];
+  const project=([lon,lat])=>[((lon+180)/360)*1000,((90-lat)/180)*500];
   return <section className="geo-section">
-    <div className="section-intro"><span className="eyebrow">ETAPA 4 · LECTURA GEOPOLÍTICA</span><h2>El mundo, organizado por regiones</h2><p>Un tablero para explorar qué acontecimientos internacionales aparecen en los feeds, dónde se sitúan y qué actores son mencionados. La cobertura depende de las fuentes conectadas: no representa un inventario completo de todos los sucesos mundiales.</p></div>
-    <div className="geo-kpis"><div><strong>{geoStories.length}</strong><span>Acontecimientos en la muestra</span></div><div><strong>{identified.length}</strong><span>Con actores o territorios detectados</span></div><div><strong>{regionStats.length}</strong><span>Regiones representadas</span></div><div><strong>{geoStories.reduce((n,s)=>n+s.articles.length,0)}</strong><span>Artículos asociados</span></div></div>
+    <div className="section-intro"><span className="eyebrow">ETAPA 4 · LECTURA GEOPOLÍTICA</span><h2>El mundo, organizado por países</h2><p>Explorá fronteras nacionales y consultá qué noticias y medios mencionan cada territorio. La cobertura depende de las fuentes conectadas y no representa un inventario completo de acontecimientos mundiales.</p></div>
+    <div className="geo-kpis"><div><strong>{geoStories.length}</strong><span>Acontecimientos en la muestra</span></div><div><strong>{identified.length}</strong><span>Con actores o territorios detectados</span></div><div><strong>{countryEvents.length}</strong><span>Países con menciones detectadas</span></div><div><strong>{geoStories.reduce((n,s)=>n+s.articles.length,0)}</strong><span>Artículos asociados</span></div></div>
     <section className="geo-map-panel">
-      <div className="geo-section-heading"><div><span className="eyebrow">MAPA INTERACTIVO</span><h3>Mapa mundial de focos informativos</h3><p>Seleccioná una región para filtrar las coberturas disponibles.</p></div><span>{geoStories.length} acontecimientos en la muestra</span></div>
-      <div className="geo-map-wrap">
-        <svg className="geo-world-map" viewBox="0 0 1000 480" role="img" aria-label="Mapa esquemático del mundo con focos informativos por región">
-          <defs><pattern id="geo-grid" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" fill="none" stroke="#dce5eb" strokeWidth="1"/></pattern></defs>
-          <rect width="1000" height="480" fill="url(#geo-grid)"/>
-          <g className="geo-land">
-            <path d="M90 105 L130 65 190 55 235 78 260 112 245 145 220 158 210 195 180 220 160 275 130 255 118 210 95 180 72 145Z"/>
-            <path d="M230 260 L270 275 290 320 280 370 255 430 235 390 220 335Z"/>
-            <path d="M430 95 L475 70 525 80 550 105 590 95 630 115 665 105 710 125 750 115 795 140 850 135 900 165 880 205 830 215 800 245 760 235 730 260 690 245 665 210 625 220 600 190 565 205 530 175 495 190 465 160 430 150Z"/>
-            <path d="M480 205 L520 210 555 245 560 295 535 350 505 385 480 345 465 290Z"/>
-            <path d="M790 300 L830 290 865 310 850 345 810 350 785 330Z"/>
-            <path d="M915 385 L940 390 950 410 930 420Z"/>
-            <path d="M350 65 L370 50 390 65 380 90 360 92Z"/>
-          </g>
-          <g className="geo-map-markers">
-            {geoRegions.map(region=>{const coords={'América del Norte':[175,155],'América del Sur':[255,330],'Europa':[510,135],'Oriente Medio':[590,225],'África':[510,290],'Asia oriental':[760,175],'Asia meridional':[675,255],'Oceanía':[855,340],'Internacional':[500,35]};const [x,y]=coords[region.id]||[500,240];return <g key={region.id} className={`geo-map-marker ${regionFilter===region.id?'selected':''}`} role="button" tabIndex="0" aria-label={`${region.label}: ${regionStats.find(r=>r.id===region.id)?.count||0} acontecimientos`} onClick={()=>setRegionFilter(regionFilter===region.id?'all':region.id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setRegionFilter(regionFilter===region.id?'all':region.id)}}}><circle cx={x} cy={y} r={Math.min(27,12+(regionStats.find(r=>r.id===region.id)?.count||0)*2)} /><text x={x} y={y+4}>{regionStats.find(r=>r.id===region.id)?.count||0}</text><title>{region.label}</title></g>})}
-          </g>
-        </svg>
-        <div className="geo-map-legend"><span><i/>Cantidad de acontecimientos detectados</span><small>Mapa esquemático; los marcadores representan regiones, no coordenadas exactas de los hechos.</small></div>
+      <div className="geo-section-heading"><div><span className="eyebrow">MAPA GEOGRÁFICO · NATURAL EARTH</span><h3>Explorador geopolítico mundial</h3><p>Seleccioná cualquier país para consultar su cobertura. Usá la rueda del mouse o los controles para acercar y alejar.</p></div><span>{countries.length?`${countries.length} territorios cartografiados`:'Cargando fronteras…'}</span></div>
+      <div className="geo-map-toolbar"><span>{selectedCountry?(countryNameMap[selectedCountry.properties.ADMIN]||selectedCountry.properties.ADMIN):'Vista mundial'} · {selectedStories.length} acontecimientos relacionados</span><div><button onClick={()=>setZoom(z=>Math.min(5,z*1.35))} aria-label="Acercar">＋</button><button onClick={()=>setZoom(z=>Math.max(1,z/1.35))} aria-label="Alejar">−</button><button onClick={()=>{setZoom(1);setSelectedCountry(null)}}>Ver todo</button></div></div>
+      <div className="geo-map-wrap real-map-wrap">
+        {mapStatus==='loading'&&<div className="geo-map-message">Cargando fronteras y países…</div>}{mapStatus==='error'&&<div className="geo-map-message">No se pudo cargar la cartografía. Revisá la conexión y volvé a intentar.</div>}
+        {mapStatus==='ready'&&<svg className="geo-world-map real-world-map" viewBox={`${(1000-1000/zoom)/2} ${(500-500/zoom)/2} ${1000/zoom} ${500/zoom}`} role="img" aria-label="Mapa mundial interactivo con fronteras nacionales" onWheel={e=>{e.preventDefault();setZoom(z=>Math.max(1,Math.min(5,z*(e.deltaY<0?1.12:.89))))}}>
+          <rect x="0" y="0" width="1000" height="500" fill="#eaf2f5"/>
+          <g>{countries.map((country,i)=>{const name=country.properties.ADMIN||country.properties.name;const active=selectedCountry?.properties.ADMIN===name;const hasNews=countryEvents.some(x=>(x.country.properties.ADMIN||x.country.properties.name)===name);return <path key={country.properties.ADM0_A3||country.properties.ISO_A3||name||i} d={geoPath(country)} className={`geo-country ${active?'selected':''} ${hasNews?'has-news':''}`} onClick={()=>setSelectedCountry(active?null:country)}><title>{countryNameMap[name]||name}{hasNews?' · con noticias detectadas':''}</title></path>})}</g>
+          <g className="geo-country-points">{countryEvents.map(({country,stories:items})=>{const [lon,lat]=countryCenter(country);const [x,y]=project([lon,lat]);return <g key={country.properties.ADM0_A3||country.properties.ADMIN} onClick={()=>setSelectedCountry(country)} className="geo-country-point"><circle cx={x} cy={y} r={Math.min(10,4+items.length)} /><text x={x} y={y-9}>{items.length}</text><title>{countryNameMap[country.properties.ADMIN]||country.properties.ADMIN}: {items.length} acontecimientos</title></g>})}</g>
+        </svg>}
+        <div className="geo-map-legend"><span><i/>País con noticias relacionadas</span><span><i className="selected-dot"/>País seleccionado</span><small>Fronteras generalizadas de Natural Earth. Los puntos indican el centro aproximado del país, no el lugar exacto del acontecimiento.</small></div>
       </div>
-      <div className="geo-map-region-buttons">{geoRegions.map(region=><button key={region.id} className={regionFilter===region.id?'active':''} onClick={()=>setRegionFilter(regionFilter===region.id?'all':region.id)}>{region.short}<b>{regionStats.find(r=>r.id===region.id)?.count||0}</b></button>)}</div>
+      {selectedCountry&&<div className="geo-country-detail"><div className="geo-country-detail-head"><div><span className="eyebrow">PAÍS SELECCIONADO</span><h4>{countryNameMap[selectedCountry.properties.ADMIN]||selectedCountry.properties.ADMIN}</h4><small>{selectedStories.length} acontecimientos · {selectedStories.reduce((n,s)=>n+s.articles.length,0)} artículos · {new Set(selectedStories.flatMap(s=>s.articles.map(a=>a.source))).size} medios</small></div><button onClick={()=>setSelectedCountry(null)}>Cerrar ×</button></div>
+        {selectedStories.length?selectedStories.map(story=><article className="geo-country-story" key={story.id}><div className="geo-event-meta"><span>{story.topicLabel}</span><time>{formatDate(story.updatedAt)}</time></div><h5>{story.title}</h5><div className="geo-country-media">{[...new Set(story.articles.map(a=>a.source))].map(source=><span key={source}>{source}</span>)}</div><button className="open-story" onClick={()=>onOpenStory(story)}>Comparar perspectivas de esta noticia →</button></article>):<p className="muted-note">No encontramos noticias que mencionen este país en los titulares, resúmenes y entidades de la muestra actual. Probá otro país o revisá las fuentes disponibles.</p>}
+      </div>}
     </section>
-    <div className="geo-layout">
-      <div className="geo-main"><div className="geo-section-heading"><div><span className="eyebrow">TABLERO REGIONAL</span><h3>Focos informativos por región</h3></div><span>Según artículos recuperados</span></div>
-        <div className="geo-region-grid">{regionStats.map(region=><button key={region.id} className={`geo-region-card ${regionFilter===region.id?'active':''}`} onClick={()=>setRegionFilter(regionFilter===region.id?'all':region.id)}><span>{region.short}</span><strong>{region.count}</strong><small>{region.articles} artículos relacionados</small><i style={{width:`${Math.max(8,region.count/Math.max(1,...regionStats.map(x=>x.count))*100)}%`}}/></button>)}</div>
-        <div className="geo-filter-row"><label>Región<select value={regionFilter} onChange={e=>setRegionFilter(e.target.value)}><option value="all">Todas las regiones</option>{geoRegions.map(r=><option key={r.id} value={r.id}>{r.label}</option>)}</select></label><label>Área temática<select value={topicFilter} onChange={e=>setTopicFilter(e.target.value)}>{topics.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label><button onClick={()=>{setRegionFilter('all');setTopicFilter('all')}}>Restablecer</button></div>
-        <div className="geo-section-heading geo-events-heading"><div><span className="eyebrow">AGENDA DE ACONTECIMIENTOS</span><h3>{regionFilter==='all'?'Coberturas internacionales recientes':`Coberturas · ${regionFilter}`}</h3></div><span>{geoStories.length} resultados</span></div>
-        {geoStories.length ? <div className="geo-event-list">{geoStories.map(story=><article className="geo-event" key={story.id}><div className="geo-event-meta"><span>{story.topicLabel}</span><time>{formatDate(story.updatedAt)}</time></div><h4>{story.title}</h4><div className="geo-entity-tags">{story.geoEntities.slice(0,5).map(entity=><span key={entity.name}>{entity.name}</span>)}{story.geoRegions.map(region=><span className="region-tag" key={region}>{region}</span>)}</div><div className="geo-event-bottom"><span>{story.articles.length} artículos · {new Set(story.articles.map(a=>a.source)).size} medios</span><button className="open-story" onClick={()=>onOpenStory(story)}>Analizar cobertura →</button></div></article>)}</div> : <div className="state">No hay acontecimientos para esta selección. Probá otra región o tema.</div>}
-      </div>
-      <aside className="geo-sidebar"><div className="geo-side-panel"><span className="eyebrow">TEMAS MÁS PRESENTES</span><h3>Agenda temática</h3>{topicStats.length?topicStats.map(t=><button className="geo-topic-row" key={t.id} onClick={()=>{setTopicFilter(t.id);setRegionFilter('all')}}><span>{t.label}</span><b>{t.count}</b></button>):<p className="muted-note">Todavía no hay datos suficientes.</p>}</div>
-        <div className="geo-side-panel"><span className="eyebrow">ACTORES Y TERRITORIOS</span><h3>Entidades mencionadas</h3>{uniqueEntities.length?uniqueEntities.sort((a,b)=>b.storyCount-a.storyCount).slice(0,12).map(entity=><div className="geo-entity-row" key={entity.name}><strong>{entity.name}</strong><span>{entity.region} · {entity.storyCount} coberturas</span></div>):<p className="muted-note">No se detectaron entidades geográficas en los titulares y resúmenes recuperados.</p>}</div>
-        <div className="geo-caveat"><strong>Cómo leer este tablero</strong><p>Las regiones y entidades se detectan mediante reglas sobre titulares y resúmenes RSS. Una mención no implica que ese lugar sea el escenario principal ni que el sistema haya verificado el acontecimiento. Los conteos describen únicamente la muestra disponible.</p></div>
-      </aside>
-    </div>
+    <div className="geo-layout"><div className="geo-main"><div className="geo-section-heading"><div><span className="eyebrow">TABLERO REGIONAL</span><h3>Focos informativos por región</h3></div><span>Según artículos recuperados</span></div>
+      <div className="geo-region-grid">{regionStats.map(r=><button key={r.id} className={`geo-region-card ${regionFilter===r.id?'active':''}`} onClick={()=>setRegionFilter(regionFilter===r.id?'all':r.id)}><span>{r.short}</span><strong>{r.count}</strong><small>{r.articles} artículos relacionados</small><i style={{width:`${Math.max(8,r.count/Math.max(1,...regionStats.map(x=>x.count))*100)}%`}}/></button>)}</div>
+      <div className="geo-filter-row"><label>Región<select value={regionFilter} onChange={e=>setRegionFilter(e.target.value)}><option value="all">Todas las regiones</option>{geoRegions.map(r=><option key={r.id} value={r.id}>{r.label}</option>)}</select></label><label>Área temática<select value={topicFilter} onChange={e=>setTopicFilter(e.target.value)}>{topics.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label><button onClick={()=>{setRegionFilter('all');setTopicFilter('all')}}>Restablecer</button></div>
+      <div className="geo-section-heading geo-events-heading"><div><span className="eyebrow">AGENDA DE ACONTECIMIENTOS</span><h3>{regionFilter==='all'?'Coberturas internacionales recientes':`Coberturas · ${regionFilter}`}</h3></div><span>{geoStories.length} resultados</span></div>
+      {geoStories.length?<div className="geo-event-list">{geoStories.map(story=><article className="geo-event" key={story.id}><div className="geo-event-meta"><span>{story.topicLabel}</span><time>{formatDate(story.updatedAt)}</time></div><h4>{story.title}</h4><div className="geo-entity-tags">{story.geoEntities.slice(0,5).map(e=><span key={e.name}>{e.name}</span>)}{story.geoRegions.map(r=><span className="region-tag" key={r}>{r}</span>)}</div><div className="geo-event-bottom"><span>{story.articles.length} artículos · {new Set(story.articles.map(a=>a.source)).size} medios</span><button className="open-story" onClick={()=>onOpenStory(story)}>Analizar cobertura →</button></div></article>)}</div>:<div className="state">No hay acontecimientos para esta selección.</div>}
+    </div><aside className="geo-sidebar"><div className="geo-side-panel"><span className="eyebrow">TEMAS MÁS PRESENTES</span><h3>Agenda temática</h3>{topicStats.length?topicStats.map(t=><button className="geo-topic-row" key={t.id} onClick={()=>{setTopicFilter(t.id);setRegionFilter('all')}}><span>{t.label}</span><b>{t.count}</b></button>):<p className="muted-note">Todavía no hay datos suficientes.</p>}</div><div className="geo-side-panel"><span className="eyebrow">ACTORES Y TERRITORIOS</span><h3>Entidades mencionadas</h3>{uniqueEntities.length?uniqueEntities.sort((a,b)=>b.storyCount-a.storyCount).slice(0,12).map(e=><div className="geo-entity-row" key={e.name}><strong>{e.name}</strong><span>{e.region} · {e.storyCount} coberturas</span></div>):<p className="muted-note">No se detectaron entidades geográficas.</p>}</div><div className="geo-caveat"><strong>Metodología y límites</strong><p>Las noticias se vinculan a países por menciones en titulares, resúmenes RSS y entidades detectadas. Esto permite descubrir cobertura relacionada, pero no demuestra que el país sea el escenario principal. El punto sobre cada país es un centro aproximado, no una geolocalización del hecho.</p></div></aside></div>
   </section>;
 }
 
