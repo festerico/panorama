@@ -255,6 +255,29 @@ function GeopoliticalDashboard({ stories, onOpenStory }) {
   return <section className="geo-section">
     <div className="section-intro"><span className="eyebrow">ETAPA 4 · LECTURA GEOPOLÍTICA</span><h2>El mundo, organizado por regiones</h2><p>Un tablero para explorar qué acontecimientos internacionales aparecen en los feeds, dónde se sitúan y qué actores son mencionados. La cobertura depende de las fuentes conectadas: no representa un inventario completo de todos los sucesos mundiales.</p></div>
     <div className="geo-kpis"><div><strong>{geoStories.length}</strong><span>Acontecimientos en la muestra</span></div><div><strong>{identified.length}</strong><span>Con actores o territorios detectados</span></div><div><strong>{regionStats.length}</strong><span>Regiones representadas</span></div><div><strong>{geoStories.reduce((n,s)=>n+s.articles.length,0)}</strong><span>Artículos asociados</span></div></div>
+    <section className="geo-map-panel">
+      <div className="geo-section-heading"><div><span className="eyebrow">MAPA INTERACTIVO</span><h3>Mapa mundial de focos informativos</h3><p>Seleccioná una región para filtrar las coberturas disponibles.</p></div><span>{geoStories.length} acontecimientos en la muestra</span></div>
+      <div className="geo-map-wrap">
+        <svg className="geo-world-map" viewBox="0 0 1000 480" role="img" aria-label="Mapa esquemático del mundo con focos informativos por región">
+          <defs><pattern id="geo-grid" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" fill="none" stroke="#dce5eb" strokeWidth="1"/></pattern></defs>
+          <rect width="1000" height="480" fill="url(#geo-grid)"/>
+          <g className="geo-land">
+            <path d="M90 105 L130 65 190 55 235 78 260 112 245 145 220 158 210 195 180 220 160 275 130 255 118 210 95 180 72 145Z"/>
+            <path d="M230 260 L270 275 290 320 280 370 255 430 235 390 220 335Z"/>
+            <path d="M430 95 L475 70 525 80 550 105 590 95 630 115 665 105 710 125 750 115 795 140 850 135 900 165 880 205 830 215 800 245 760 235 730 260 690 245 665 210 625 220 600 190 565 205 530 175 495 190 465 160 430 150Z"/>
+            <path d="M480 205 L520 210 555 245 560 295 535 350 505 385 480 345 465 290Z"/>
+            <path d="M790 300 L830 290 865 310 850 345 810 350 785 330Z"/>
+            <path d="M915 385 L940 390 950 410 930 420Z"/>
+            <path d="M350 65 L370 50 390 65 380 90 360 92Z"/>
+          </g>
+          <g className="geo-map-markers">
+            {geoRegions.map(region=>{const coords={'América del Norte':[175,155],'América del Sur':[255,330],'Europa':[510,135],'Oriente Medio':[590,225],'África':[510,290],'Asia oriental':[760,175],'Asia meridional':[675,255],'Oceanía':[855,340],'Internacional':[500,35]};const [x,y]=coords[region.id]||[500,240];return <g key={region.id} className={`geo-map-marker ${regionFilter===region.id?'selected':''}`} role="button" tabIndex="0" aria-label={`${region.label}: ${regionStats.find(r=>r.id===region.id)?.count||0} acontecimientos`} onClick={()=>setRegionFilter(regionFilter===region.id?'all':region.id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setRegionFilter(regionFilter===region.id?'all':region.id)}}}><circle cx={x} cy={y} r={Math.min(27,12+(regionStats.find(r=>r.id===region.id)?.count||0)*2)} /><text x={x} y={y+4}>{regionStats.find(r=>r.id===region.id)?.count||0}</text><title>{region.label}</title></g>})}
+          </g>
+        </svg>
+        <div className="geo-map-legend"><span><i/>Cantidad de acontecimientos detectados</span><small>Mapa esquemático; los marcadores representan regiones, no coordenadas exactas de los hechos.</small></div>
+      </div>
+      <div className="geo-map-region-buttons">{geoRegions.map(region=><button key={region.id} className={regionFilter===region.id?'active':''} onClick={()=>setRegionFilter(regionFilter===region.id?'all':region.id)}>{region.short}<b>{regionStats.find(r=>r.id===region.id)?.count||0}</b></button>)}</div>
+    </section>
     <div className="geo-layout">
       <div className="geo-main"><div className="geo-section-heading"><div><span className="eyebrow">TABLERO REGIONAL</span><h3>Focos informativos por región</h3></div><span>Según artículos recuperados</span></div>
         <div className="geo-region-grid">{regionStats.map(region=><button key={region.id} className={`geo-region-card ${regionFilter===region.id?'active':''}`} onClick={()=>setRegionFilter(regionFilter===region.id?'all':region.id)}><span>{region.short}</span><strong>{region.count}</strong><small>{region.articles} artículos relacionados</small><i style={{width:`${Math.max(8,region.count/Math.max(1,...regionStats.map(x=>x.count))*100)}%`}}/></button>)}</div>
