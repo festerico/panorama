@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { enqueueTranslation, getTranslationCache, setTranslationCache } from './translationQueue';
 import { mediaProfiles, profileFor } from './mediaProfiles';
-import { CrossView } from './CrossView';
+import { CrossView, Framing } from './CrossView';
 
 const topics = [
   { id:'all', label:'Todas las áreas' }, { id:'politics', label:'Política y diplomacia' },
@@ -160,7 +160,7 @@ function StoryDetail({ story, onClose, onOpenSource }) {
       <div className="modal-top"><span className="eyebrow">EXPEDIENTE DE COBERTURA · {story.topicLabel}</span><button className="icon-button" onClick={onClose} aria-label="Cerrar">×</button></div>
       {story.articles[0] ? <ArticleTranslation article={story.articles[0]} titleId="detail-title" /> : <h2 id="detail-title">{story.title}</h2>}
       <p className="detail-intro">{story.articles.length} artículos recuperados de {unique.length} medios distintos y {story.countryCount ?? new Set(story.articles.map(a=>a.country).filter(Boolean)).size} países de origen. La selección refleja los resultados disponibles en el feed, no la totalidad de la cobertura mundial.</p>
-      <PerspectiveMatrix story={story} onOpenSource={onOpenSource}/>
+      {unique.length > 1 ? <Framing articles={story.articles}/> : <PerspectiveMatrix story={story} onOpenSource={onOpenSource}/>}
       <h3>Distribución de medios identificados</h3>
       <div className="detail-spectrum">{grouped.map(item => <div key={item.key}><span>{spectrumLabels[item.key]}</span><strong>{item.count} · {percent(item.count, unique.length)}%</strong><div className="track"><i className={item.key} style={{width:`${percent(item.count, unique.length)}%`}}/></div></div>)}</div>
       <div className="comparison-heading"><h3>Ficha editorial de las fuentes</h3><span>Contexto de cada publicación</span></div>
@@ -442,7 +442,7 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar"><a className="brand" href="#top"><span className="brand-mark">P</span><span>PANORAMA<small>EL MUNDO, DESDE DISTINTAS PERSPECTIVAS</small></span></a><div className="top-actions"><span className="live-indicator">AGREGADOR INTERNACIONAL</span><button className="refresh" onClick={loadNews} disabled={loading}>{loading ? 'Actualizando…' : '↻ Actualizar'}</button></div></header>
     <main id="top">
-      <CrossView articles={allArticles}/>
+      <CrossView articles={allArticles} onOpen={setSelectedStory}/>
       <section className="hero"><div className="hero-copy"><div className="eyebrow">ACTUALIDAD INTERNACIONAL · VERSIÓN 2.2</div><h1>Una noticia.<br/><em>Distintas perspectivas.</em></h1><p>Compará cómo distintos medios informan sobre los mismos acontecimientos. Conocé quién publica, qué tipo de medio es y cuál es su contexto editorial.</p><div className="hero-stats"><span>COBERTURA INTERNACIONAL</span><i></i><span>FUENTES MULTILINGÜES</span><i></i><span>FUENTES IDENTIFICADAS</span></div></div><div className="hero-index"><span>ÍNDICE</span><strong>01—10</strong><small>POLÍTICA<br/>ECONOMÍA<br/>CONFLICTOS<br/>CIENCIA Y MÁS</small></div></section>
       <nav className="main-nav"><button className={view==='coverage'?'selected':''} onClick={()=>setView('coverage')}>Noticias y coberturas <span>01</span></button><button className={view==='compare'?'selected':''} onClick={()=>setView('compare')}>Comparador de acontecimientos <span>02</span></button><button className={view==='blindspots'?'selected':''} onClick={()=>setView('blindspots')}>Cobertura desigual <span>03</span></button><button className={view==='sources'?'selected':''} onClick={()=>setView('sources')}>Directorio de medios <span>04</span></button><button className={view==='geopolitics'?'selected':''} onClick={()=>setView('geopolitics')}>Panorama geopolítico <span>05</span></button><button className={view==='trends'?'selected':''} onClick={()=>setView('trends')}>Observatorio de tendencias <span>06</span></button></nav>
       {view === 'coverage' && <>

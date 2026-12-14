@@ -1,7 +1,7 @@
 // Perfiles de referencia editorial. No describen necesariamente cada noticia ni cada periodista.
 // Cuando no existe una clasificación suficientemente clara, el medio queda sin clasificar.
 export const mediaProfiles = {
-  'Infobae': { country:'Argentina', orientation:'Sin clasificar', spectrum:'unknown', kind:'Portal privado', ownership:'No verificada', funding:'No verificada', note:'Orientación pendiente de ficha con fuente.', confidence:'none' },
+  'Infobae': { country:'Argentina', orientation:'Centroderecha / liberal', spectrum:'right', kind:'Portal privado', ownership:'No verificada', funding:'No verificada', note:'Clasificación asignada por el usuario; sin fuente externa documentada.', confidence:'low' },
   'Perfil': { country:'Argentina', orientation:'Sin clasificar', spectrum:'unknown', kind:'Diario privado', ownership:'Editorial Perfil', funding:'No verificada', note:'Orientación pendiente de ficha con fuente.', confidence:'none' },
   'Ámbito': { country:'Argentina', orientation:'Sin clasificar', spectrum:'unknown', kind:'Diario privado', ownership:'No verificada', funding:'No verificada', note:'Orientación pendiente de ficha con fuente.', confidence:'none' },
   'The Guardian': { country:'Reino Unido', orientation:'Centroizquierda', spectrum:'left', kind:'Diario privado', ownership:'Guardian Media Group; estructura de propiedad vinculada a Scott Trust', funding:'Ingresos comerciales, suscripciones y aportes de lectores', note:'Tradición editorial progresista. Separar noticias, análisis y opinión.', confidence:'media' },

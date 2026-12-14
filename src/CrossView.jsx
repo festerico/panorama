@@ -23,11 +23,35 @@ function sample(articles, max = 100) {
   return out;
 }
 
-export function CrossView({ articles }) {
+export function Framing({ articles }) {
+  const [frame, setFrame] = useState(null);
+  const list = articles.slice(0, 8);
+  const id = list.map(a => a.link || a.title).join('|');
+  useEffect(() => {
+    let alive = true;
+    setFrame(null);
+    analyze('frame', list).then(d => alive && setFrame({ id, ...d })).catch(e => alive && setFrame({ id, error: e.message }));
+    return () => { alive = false; };
+  }, [id]);
+  if (frame?.id !== id) return <p role="status">Analizando encuadres…</p>;
+  return <div className="cross-view">
+    {frame.error ? <p>{frame.error}</p> : <p><strong>En común:</strong> {frame.common}</p>}
+    <div className="cross-grid">{list.map((a, n) => {
+      const p = profileFor(a.source), t = frame.texts?.[n];
+      return <div key={a.link || n} className="cross-card">
+        <strong>{p.name}</strong> <small>{spectrumName[p.spectrum] || p.orientation}</small>
+        <p><a href={a.link} target="_blank" rel="noreferrer">{a.title}</a></p>
+        {t && <dl><dt>Destaca</dt><dd>{t.focus}</dd><dt>Cómo nombra</dt><dd>{t.terms}</dd><dt>Voces</dt><dd>{t.voices}</dd><dt>No incluye</dt><dd>{t.absent}</dd></dl>}
+        {t?.quote && <blockquote>“{t.quote}”</blockquote>}
+      </div>;
+    })}</div>
+    <p><small>Análisis automático sobre titular y resumen, no sobre la nota completa.</small></p>
+  </div>;
+}
+
+export function CrossView({ articles, onOpen }) {
   const [groups, setGroups] = useState(null);
   const [status, setStatus] = useState('Buscando coincidencias entre medios…');
-  const [open, setOpen] = useState(null);
-  const [frame, setFrame] = useState(null);
 
   useEffect(() => {
     if (!articles.length) return;
@@ -43,31 +67,11 @@ export function CrossView({ articles }) {
     return () => { alive = false; };
   }, [articles]);
 
-  async function toggle(index) {
-    if (open === index) return setOpen(null);
-    setOpen(index); setFrame({ loading: true });
-    try { setFrame({ index, ...(await analyze('frame', groups[index].articles.slice(0, 8))) }); }
-    catch (e) { setFrame({ index, error: e.message }); }
-  }
-
   return <section className="cross-view">
     <h2>Un hecho, distintas perspectivas</h2>
     {status && <p role="status">{status}</p>}
     {groups?.map((g, i) => <article key={g.title + i} className="cross-story">
-      <button type="button" aria-expanded={open === i} onClick={() => toggle(i)}>{g.title} <small>{g.articles.length} notas</small></button>
-      {open === i && (frame?.index !== i ? <p>Analizando encuadres…</p> : frame.error ? <p>{frame.error}</p> : <>
-        <p><strong>En común:</strong> {frame.common}</p>
-        <div className="cross-grid">{g.articles.slice(0, 8).map((a, n) => {
-          const p = profileFor(a.source), t = frame.texts[n] || {};
-          return <div key={a.link || n} className="cross-card">
-            <strong>{p.name}</strong> <small>{spectrumName[p.spectrum] || p.orientation}</small>
-            <p><a href={a.link} target="_blank" rel="noreferrer">{a.title}</a></p>
-            <dl><dt>Destaca</dt><dd>{t.focus}</dd><dt>Cómo nombra</dt><dd>{t.terms}</dd><dt>Voces</dt><dd>{t.voices}</dd><dt>No incluye</dt><dd>{t.absent}</dd></dl>
-            {t.quote && <blockquote>“{t.quote}”</blockquote>}
-          </div>;
-        })}</div>
-        <p><small>Análisis automático sobre titular y resumen, no sobre la nota completa. “No incluye” se refiere solo a esos fragmentos.</small></p>
-      </>)}
+      <button type="button" onClick={() => onOpen({ title: g.title, articles: g.articles, topicLabel: 'Cobertura comparada' })}>{g.title} <small>{g.articles.length} notas</small></button>
     </article>)}
   </section>;
 }
