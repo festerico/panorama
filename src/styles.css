@@ -189,3 +189,7 @@
 
 .perspective-publication .article-translation h3{font:500 17px/1.35 Georgia,serif;margin:8px 0}
 .perspective-publication .article-translation p{font-size:12px;line-height:1.65;color:#555;display:block;-webkit-line-clamp:unset}
+
+/* Bandeja de comparación */
+.compare-tray{position:fixed;right:12px;bottom:12px;z-index:1000;width:min(420px,calc(100vw - 24px));max-height:60vh;overflow:auto;background:#fff;color:#171717;border:1px solid #999;border-radius:10px;padding:12px;box-shadow:0 8px 30px #0004;font-size:13px}
+.compare-tray ul{padding-left:16px}.compare-tray textarea{width:100%}

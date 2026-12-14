@@ -1,6 +1,9 @@
 // Perfiles de referencia editorial. No describen necesariamente cada noticia ni cada periodista.
 // Cuando no existe una clasificación suficientemente clara, el medio queda sin clasificar.
 export const mediaProfiles = {
+  'Infobae': { country:'Argentina', orientation:'Sin clasificar', spectrum:'unknown', kind:'Portal privado', ownership:'No verificada', funding:'No verificada', note:'Orientación pendiente de ficha con fuente.', confidence:'none' },
+  'Perfil': { country:'Argentina', orientation:'Sin clasificar', spectrum:'unknown', kind:'Diario privado', ownership:'Editorial Perfil', funding:'No verificada', note:'Orientación pendiente de ficha con fuente.', confidence:'none' },
+  'Ámbito': { country:'Argentina', orientation:'Sin clasificar', spectrum:'unknown', kind:'Diario privado', ownership:'No verificada', funding:'No verificada', note:'Orientación pendiente de ficha con fuente.', confidence:'none' },
   'The Guardian': { country:'Reino Unido', orientation:'Centroizquierda', spectrum:'left', kind:'Diario privado', ownership:'Guardian Media Group; estructura de propiedad vinculada a Scott Trust', funding:'Ingresos comerciales, suscripciones y aportes de lectores', note:'Tradición editorial progresista. Separar noticias, análisis y opinión.', confidence:'media' },
   'The Telegraph': { country:'Reino Unido', orientation:'Conservador', spectrum:'right', kind:'Diario privado', ownership:'Grupo Telegraph', funding:'Suscripciones y publicidad', note:'Línea editorial generalmente conservadora.', confidence:'media' },
   'The Times': { country:'Reino Unido', orientation:'Centroderecha', spectrum:'right', kind:'Diario privado', ownership:'News UK, parte de News Corp', funding:'Suscripciones y publicidad', note:'Orientación generalmente conservadora; varía por sección.', confidence:'media' },
@@ -53,10 +56,8 @@ export const mediaProfiles = {
 
 export function profileFor(source = '') {
   const normalized = String(source).toLowerCase().replace(/[^a-z0-9]/g, '');
-  const key = Object.keys(mediaProfiles).find(name => {
-    const candidate = name.toLowerCase().replace(/[^a-z0-9]/g, '');
-    return normalized === candidate || normalized.includes(candidate) || candidate.includes(normalized) && normalized.length > 5;
-  });
+  // Solo coincidencia exacta: las subcadenas confundían "The Africa Report" con "RT".
+  const key = Object.keys(mediaProfiles).find(name => name.toLowerCase().replace(/[^a-z0-9]/g, '') === normalized);
   return key ? { name:key, ...mediaProfiles[key], classified:mediaProfiles[key].spectrum !== 'unknown' } : {
     name:source || 'Fuente no identificada', country:'Por identificar', orientation:'Sin clasificar',
     spectrum:'unknown', kind:'Tipo de medio no verificado', ownership:'No verificada', funding:'No verificada',

@@ -23,6 +23,9 @@ const directFeeds = [
   { source: 'La Nación', country: 'Argentina', language: 'es', url: 'https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml' },
   { source: 'Clarín', country: 'Argentina', language: 'es', url: 'https://www.clarin.com/rss/lo-ultimo/' },
   { source: 'Página/12', country: 'Argentina', language: 'es', url: 'https://www.pagina12.com.ar/rss/portada' },
+  { source: 'Infobae', country: 'Argentina', language: 'es', url: 'https://www.infobae.com/arc/outboundfeeds/rss/' },
+  { source: 'Perfil', country: 'Argentina', language: 'es', url: 'https://www.perfil.com/feed' },
+  { source: 'Ámbito', country: 'Argentina', language: 'es', url: 'https://www.ambito.com/rss/pages/home.xml' },
   // Ampliación regional y lingüística. Cada feed se prueba en cada ciclo de
   // actualización; solo se cuenta como activo si responde y entrega artículos.
   { source: 'NPR', country: 'Estados Unidos', language: 'en', url: 'https://feeds.npr.org/1004/rss.xml' },
@@ -56,7 +59,7 @@ const topicRules = [
   { id: 'science', label: 'Ciencia y espacio', terms: ['science','scientist','research','study finds','discovery','nasa','space','astronomy','physics','biology','genome','experiment','scientific','ciencia','científico','investigación','estudio','descubrimiento','espacio','astronomía','física','biología','genoma','experimento'] },
   { id: 'climate', label: 'Clima y medioambiente', terms: ['climate','global warming','emissions','carbon','biodiversity','wildfire','drought','flood','storm','hurricane','earthquake','environment','pollution','renewable','clima','calentamiento global','emisiones','carbono','biodiversidad','incendio forestal','sequía','inundación','tormenta','huracán','terremoto','medioambiente','contaminación','renovable'] },
   { id: 'energy', label: 'Energía y recursos', terms: ['oil','gas','energy','electricity','nuclear power','solar power','wind power','opec','pipeline','fuel','petroleum','mining','lithium','petróleo','gas','energía','electricidad','energía nuclear','energía solar','energía eólica','oleoducto','combustible','minería','litio'] },
-  { id: 'health', label: 'Salud', terms: ['health','hospital','medicine','medical','disease','virus','vaccine','pandemic','outbreak','who ','public health','salud','hospital','medicina','médico','enfermedad','virus','vacuna','pandemia','brote','oms','salud pública'] },
+  { id: 'health', label: 'Salud', terms: ['health','hospital','medicine','medical','disease','virus','vaccine','pandemic','outbreak','public health','salud','hospital','medicina','médico','enfermedad','virus','vacuna','pandemia','brote','oms','salud pública'] },
   { id: 'society', label: 'Sociedad y derechos', terms: ['society','social','human rights','protest','migration','immigration','refugee','education','school','crime','labor','workers','women','inequality','sociedad','social','derechos humanos','protesta','migración','inmigración','refugiado','educación','escuela','delito','trabajo','trabajadores','mujeres','desigualdad'] },
   { id: 'sports', label: 'Deportes', terms: ['football','soccer','tennis','basketball','formula 1','f1','olympic','world cup','champions league','fútbol','tenis','básquet','baloncesto','mundial','juegos olímpicos'] },
   { id: 'other', label: 'Otros temas', terms: [] }
@@ -70,12 +73,18 @@ function normalizeText(value = '') {
   return cleanText(value).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
+// Palabras completas, sin puntuación, para evitar que "award" cuente como "war".
+const words = value => normalizeText(value).replace(/[^a-z0-9]+/g, ' ').trim();
+
+// Nombres en inglés y portugués de las entidades del diccionario.
+const aliases = { 'Brasil':['brazil'], 'Estados Unidos':['united states','eua','eeuu'], 'Ucrania':['ukraine'], 'Rusia':['russia','russian'], 'Irán':['iran','iranian'], 'Irak':['iraq'], 'Siria':['syria'], 'Líbano':['lebanon'], 'Sudán':['sudan'], 'Taiwán':['taiwan'], 'Japón':['japan','japao'], 'Alemania':['germany','alemanha'], 'Francia':['france','franca'], 'Reino Unido':['united kingdom','britain'], 'España':['spain','espanha'], 'Italia':['italy'], 'Turquía':['turkey','turkiye','turquia'], 'Arabia Saudita':['saudi arabia'], 'Egipto':['egypt'], 'Polonia':['poland'], 'Corea del Sur':['south korea'], 'Corea del Norte':['north korea'], 'Unión Europea':['european union'], 'OTAN':['nato'], 'Naciones Unidas':['united nations'], 'Palestina':['palestine','palestinian'], 'Israel':['israeli'], 'China':['chinese'] };
+
 // Clasificación multietiqueta: una noticia puede pertenecer a más de un área.
 // Los puntajes son heurísticos y se exponen para poder auditar la decisión.
 function classifyTopic(title = '', summary = '') {
-  const text = ` ${normalizeText(`${title} ${summary}`)} `;
+  const text = ` ${words(`${title} ${summary}`)} `;
   const ranked = topicRules.filter(rule => rule.id !== 'other').map(rule => {
-    const hits = rule.terms.filter(term => text.includes(normalizeText(term)));
+    const hits = rule.terms.filter(term => ['', 's', 'es'].some(end => text.includes(` ${words(term)}${end} `)));
     const score = hits.reduce((total, term) => total + (term.trim().includes(' ') ? 2 : 1), 0);
     return { id: rule.id, label: rule.label, score, matchedTerms: hits.slice(0, 8) };
   }).filter(item => item.score > 0).sort((a,b) => b.score-a.score);
@@ -95,11 +104,10 @@ const entityDictionary = [
   ['Turquía','Turquía','Europa / Oriente Medio'],['Arabia Saudita','Arabia Saudita','Oriente Medio'],['Emiratos Árabes Unidos','Emiratos Árabes Unidos','Oriente Medio'],['Egipto','Egipto','África'],['Etiopía','Etiopía','África'],['Nigeria','Nigeria','África'],['Sudáfrica','Sudáfrica','África'],['Kenia','Kenia','África'],['Marruecos','Marruecos','África'],['Argelia','Argelia','África'],['Libia','Libia','África'],['República Democrática del Congo','República Democrática del Congo','África'],['Australia','Australia','Oceanía'],['Indonesia','Indonesia','Asia oriental'],['Vietnam','Vietnam','Asia oriental'],['Filipinas','Filipinas','Asia oriental'],['Bangladesh','Bangladesh','Asia meridional'],['Afganistán','Afganistán','Asia meridional'],['Nepal','Nepal','Asia meridional'],['Polonia','Polonia','Europa'],['Bielorrusia','Bielorrusia','Europa'],['Noruega','Noruega','Europa'],['Suecia','Suecia','Europa'],['Finlandia','Finlandia','Europa'],['Grecia','Grecia','Europa'],['Hungría','Hungría','Europa'],['Serbia','Serbia','Europa'],['Armenia','Armenia','Europa / Asia'],['Azerbaiyán','Azerbaiyán','Europa / Asia'],['Georgia','Georgia','Europa / Asia'],['Corea','Corea','Asia oriental'],['Mar Rojo','Mar Rojo','Oriente Medio'],['Mar de China Meridional','Mar de China Meridional','Asia oriental'],['BRICS','BRICS','Internacional'],['G7','G7','Internacional'],['G20','G20','Internacional'],['Banco Mundial','Banco Mundial','Internacional'],['Fondo Monetario Internacional','Fondo Monetario Internacional','Internacional'],['Unión Africana','Unión Africana','África'],['Mercosur','Mercosur','América del Sur']
 ];
 function detectEntities(title = '', summary = '') {
-  const text = ` ${normalizeText(`${title} ${summary}`).replace(/[^a-z0-9\s]/g, ' ')} `;
-  const found = entityDictionary.filter(([term]) => {
-    const needle = ` ${normalizeText(term).replace(/[^a-z0-9\s]/g, ' ').trim()} `;
-    return text.includes(needle);
-  }).map(([term,name,region]) => ({name, region, type: ['OTAN','Naciones Unidas','Unión Europea'].includes(name) ? 'organización' : 'país o territorio'}));
+  const text = ` ${words(`${title} ${summary}`)} `;
+  const found = entityDictionary.filter(([term, name]) => [term, ...(aliases[name] || [])]
+    .some(alias => text.includes(` ${words(alias)} `))
+  ).map(([term,name,region]) => ({name, region, type: ['OTAN','Naciones Unidas','Unión Europea'].includes(name) ? 'organización' : 'país o territorio'}));
   const unique = [...new Map(found.map(item => [item.name,item])).values()];
   return { entities: unique.slice(0, 8), regions: [...new Set(unique.map(item => item.region))] };
 }
