@@ -1,8 +1,8 @@
 import Parser from 'rss-parser';
 
 const parser = new Parser({
-  timeout: 12000,
-  headers: { 'User-Agent': 'PANORAMA/0.7 (+https://panorama.app; personal news research)' },
+  timeout: 9000,
+  headers: { 'User-Agent': 'PANORAMA/1.0 (+https://panorama.app; personal news research)' },
   customFields: { item: [['source', 'sourceMeta'], ['media:content', 'mediaContent']] }
 });
 
@@ -22,16 +22,31 @@ const directFeeds = [
   { source: 'Times of India', country: 'India', language: 'en', url: 'https://timesofindia.indiatimes.com/rssfeedstopstories.cms' },
   { source: 'La Nación', country: 'Argentina', language: 'es', url: 'https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml' },
   { source: 'Clarín', country: 'Argentina', language: 'es', url: 'https://www.clarin.com/rss/lo-ultimo/' },
-  { source: 'Página/12', country: 'Argentina', language: 'es', url: 'https://www.pagina12.com.ar/rss/portada' }
+  { source: 'Página/12', country: 'Argentina', language: 'es', url: 'https://www.pagina12.com.ar/rss/portada' },
+  // Ampliación regional y lingüística. Cada feed se prueba en cada ciclo de
+  // actualización; solo se cuenta como activo si responde y entrega artículos.
+  { source: 'NPR', country: 'Estados Unidos', language: 'en', url: 'https://feeds.npr.org/1004/rss.xml' },
+  { source: 'CBC News', country: 'Canadá', language: 'en', url: 'https://www.cbc.ca/webfeed/rss/rss-world' },
+  { source: 'ABC News Australia', country: 'Australia', language: 'en', url: 'https://www.abc.net.au/news/feed/51120/rss.xml' },
+  { source: 'NHK World', country: 'Japón', language: 'en', url: 'https://www3.nhk.or.jp/nhkworld/en/news/feeds/index.xml' },
+  { source: 'The Hindu', country: 'India', language: 'en', url: 'https://www.thehindu.com/news/international/feeder/default.rss' },
+  { source: 'The Japan Times', country: 'Japón', language: 'en', url: 'https://www.japantimes.co.jp/feed/' },
+  { source: 'The Korea Herald', country: 'Corea del Sur', language: 'en', url: 'https://www.koreaherald.com/rss/' },
+  { source: 'Euronews', country: 'Francia', language: 'en', url: 'https://www.euronews.com/rss?level=theme&name=news' },
+  { source: 'RFI Español', country: 'Francia', language: 'es', url: 'https://www.rfi.fr/es/rss' },
+  { source: 'VOA Español', country: 'Estados Unidos', language: 'es', url: 'https://www.vozdeamerica.com/api/zmgqpe-vomx-tpeqvm' },
+  { source: 'El Tiempo', country: 'Colombia', language: 'es', url: 'https://www.eltiempo.com/rss/mundo.xml' },
+  { source: 'El Universal', country: 'México', language: 'es', url: 'https://www.eluniversal.com.mx/rss.xml' },
+  { source: 'Folha de S.Paulo', country: 'Brasil', language: 'pt', url: 'https://feeds.folha.uol.com.br/mundo/rss091.xml' },
+  { source: 'O Globo', country: 'Brasil', language: 'pt', url: 'https://oglobo.globo.com/rss.xml' },
+  { source: 'Africanews', country: 'República del Congo', language: 'en', url: 'https://www.africanews.com/feed/rss' },
+  { source: 'The Africa Report', country: 'Francia', language: 'en', url: 'https://www.theafricareport.com/feed/' },
+  { source: 'The Moscow Times', country: 'Rusia', language: 'en', url: 'https://www.themoscowtimes.com/rss/news' },
+  { source: 'The Straits Times', country: 'Singapur', language: 'en', url: 'https://www.straitstimes.com/news/world/rss.xml' }
 ];
 
-// Complemento para fuentes/agencias sin RSS público estable y para ampliar temas.
-const searchFeeds = [
-  { source: 'Reuters', query: 'site:reuters.com/world when:3d' },
-  { source: 'Associated Press', query: 'site:apnews.com when:3d' },
-  { source: 'Reuters', query: 'site:reuters.com/business when:3d' },
-  { source: 'Associated Press', query: 'site:apnews.com/hub/science when:3d' }
-];
+// No se atribuyen resultados de Google News a Reuters/AP sin poder comprobar
+// el editor original. La pluralidad se calcula solo con fuentes identificadas.
 
 const topicRules = [
   { id: 'war', label: 'Guerras y conflictos', terms: ['war','warfare','conflict','ceasefire','missile','military','army','troops','invasion','attack','hostage','gaza','ukraine','russia','iran','israel','sudan','syria','yemen','hezbollah','hamas','drone','bombing','fighting','peace talks','guerra','conflicto','alto el fuego','misil','militar','ejército','tropas','invasión','ataque','rehén','ucrania','rusia','irán','israel','sudán','siria','yemen','bombardeo','combates'] },
@@ -137,6 +152,31 @@ function sharesTopic(a, b) {
   const left = new Set((a.topics || [{id:a.topic}]).map(x => x.id));
   return (b.topics || [{id:b.topic}]).some(x => left.has(x.id));
 }
+function canonicalLink(value = '') {
+  try {
+    const url = new URL(value);
+    url.hash = '';
+    for (const key of [...url.searchParams.keys()]) if (/^(utm_|fbclid|gclid|ocid|cmpid)/i.test(key)) url.searchParams.delete(key);
+    return `${url.hostname.toLowerCase().replace(/^www\./,'')}${url.pathname.replace(/\/$/,'')}${url.search}`.toLowerCase();
+  } catch { return String(value).trim().toLowerCase(); }
+}
+function deduplicateArticles(items) {
+  const unique = new Map();
+  for (const item of items) {
+    const key = canonicalLink(item.link) || `${item.source}:${normalizeText(item.title)}`;
+    const existing = unique.get(key);
+    if (!existing || (item.summary || '').length > (existing.summary || '').length) unique.set(key, item);
+  }
+  // Syndicación/republicación: mismo titular casi idéntico en una ventana corta
+  // dentro del mismo medio no debe inflar el número de artículos.
+  const result = [];
+  for (const item of [...unique.values()].sort((a,b)=>new Date(b.pubDate||0)-new Date(a.pubDate||0))) {
+    const duplicate = result.some(existing => existing.source === item.source &&
+      hoursApart(existing.pubDate,item.pubDate) <= 36 && similarity(existing.title,item.title) >= 0.88);
+    if (!duplicate) result.push(item);
+  }
+  return result;
+}
 function groupStories(items) {
   const groups = [];
   for (const item of items) {
@@ -145,14 +185,16 @@ function groupStories(items) {
       const recentMatch = group.items.some(existing => hoursApart(existing.pubDate, item.pubDate) <= 72);
       if (!recentMatch || !group.items.some(existing => sharesTopic(existing, item))) continue;
       const score = Math.max(...group.items.map(existing => articleSimilarity(item, existing)));
+      // Umbral más estricto: evita agrupar noticias distintas solo por compartir país/tema.
       if (score > bestScore) { bestScore = score; best = group; }
     }
-    if (best && bestScore >= 0.29) best.items.push(item);
+    if (best && bestScore >= 0.36) best.items.push(item);
     else groups.push({ topic: item.topic, items: [item] });
   }
   return groups.map(group => {
     const sorted = [...group.items].sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));
-    const sourceCount = new Set(sorted.map(x => x.source.toLowerCase())).size;
+    const sourceNames = [...new Set(sorted.map(x => x.source))];
+    const sourceCountries = [...new Set(sorted.map(x => x.country).filter(Boolean))];
     const pairScores = [];
     for (let i = 0; i < sorted.length; i++) for (let j = i + 1; j < sorted.length; j++) pairScores.push(articleSimilarity(sorted[i], sorted[j]));
     const avg = pairScores.length ? pairScores.reduce((a, b) => a + b, 0) / pairScores.length : 1;
@@ -167,10 +209,12 @@ function groupStories(items) {
       id: `story-${stableId(`${group.topic}:${sorted[0].title}`)}`, title: sorted[0].title,
       topic: storyTopics[0]?.id || group.topic, topicLabel: storyTopics[0]?.label || sorted[0].topicLabel,
       topics: storyTopics, entities: topEntities, regions: regionSet,
-      articles: sorted, sourceCount, updatedAt: sorted[0].pubDate,
+      articles: sorted, sourceCount: sourceNames.length, sourceCountries, countryCount: sourceCountries.length,
+      pluralityLabel: `${sourceNames.length} ${sourceNames.length === 1 ? 'medio' : 'medios'} de ${sourceCountries.length} ${sourceCountries.length === 1 ? 'país' : 'países'}`,
+      updatedAt: sorted[0].pubDate,
       groupingConfidence: sorted.length < 2 ? 'single' : avg >= 0.43 ? 'media' : 'baja',
       topicConfidence: sorted.some(article => article.topicConfidence === 'alta') ? 'alta' : sorted.some(article => article.topicConfidence === 'media') ? 'media' : 'baja',
-      groupingMethod: 'Coincidencia ponderada de titulares, resúmenes, entidades detectadas y proximidad temporal (72 horas). Requiere revisión humana.'
+      groupingMethod: 'Coincidencia ponderada de titulares, resúmenes, entidades detectadas y proximidad temporal (72 horas), con umbral conservador. Requiere revisión humana.'
     };
   });
 }
@@ -190,47 +234,34 @@ async function readDirectFeed(feed) {
   }).filter(item => item.title && item.link);
 }
 
-async function readSearchFeed(feed) {
-  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(`${feed.query} when:3d`)}&hl=es-419&gl=US&ceid=US:es-419`;
-  const parsed = await parser.parseURL(url);
-  return (parsed.items || []).slice(0, 25).map(item => {
-    const summary = cleanText(item.contentSnippet || item.content || '').slice(0, 700);
-    const title = cleanTitle(item.title || 'Sin título', feed.source);
-    const classification = classifyTopic(title, summary);
-    const context = detectEntities(title, summary);
-    return {
-      title, source: feed.source, country: 'Internacional', language: 'es',
-      link: item.link, pubDate: item.isoDate || item.pubDate || null,
-      summary, ...classification, ...context, feedType: 'Google News RSS complementario'
-    };
-  }).filter(item => item.title && item.link);
-}
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=900');
   if (req.method !== 'GET') return res.status(405).json({ error: 'Método no permitido' });
   try {
-    const tasks = [
-      ...directFeeds.map(feed => readDirectFeed(feed).then(items => ({ feed: feed.source, status: 'ok', items })).catch(() => ({ feed: feed.source, status: 'error', items: [] }))),
-      ...searchFeeds.map(feed => readSearchFeed(feed).then(items => ({ feed: feed.source, status: 'ok', items })).catch(() => ({ feed: `${feed.source} · Google News`, status: 'error', items: [] })))
-    ];
-    const feedResults = await Promise.all(tasks);
-    const unique = new Map();
-    feedResults.flatMap(result => result.items).forEach(item => {
-      const key = item.link || `${item.source}:${item.title}`.toLowerCase();
-      if (!unique.has(key)) unique.set(key, item);
-    });
-    const articles = [...unique.values()].sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));
+    const checkedAt = new Date().toISOString();
+    const feedResults = await Promise.all(directFeeds.map(async feed => {
+      try {
+        const items = await readDirectFeed(feed);
+        return { feed: feed.source, country: feed.country, language: feed.language, status: items.length ? 'active' : 'empty', items };
+      } catch (error) {
+        return { feed: feed.source, country: feed.country, language: feed.language, status: 'error', error: error?.message || 'Feed no disponible', items: [] };
+      }
+    }));
+    const articles = deduplicateArticles(feedResults.flatMap(result => result.items))
+      .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));
     const stories = groupStories(articles).sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
     const sourceNames = [...new Set(articles.map(a => a.source))];
     const topicCounts = topicRules.map(rule => ({ topic: rule.id, topicLabel: rule.label, articles: articles.filter(a => a.topic === rule.id).length }));
-    const feedsOk = feedResults.filter(feed => feed.status === 'ok').length;
+    const feedsOk = feedResults.filter(feed => feed.status === 'active').length;
+    const countriesCovered = [...new Set(feedResults.filter(f=>f.status==='active').map(f=>f.country))];
     return res.status(200).json({
       stories, articlesCount: articles.length, storiesCount: stories.length, sourcesCount: sourceNames.length,
-      fetchedAt: new Date().toISOString(), feedsOk, feedsTotal: feedResults.length,
-      feedStatus: feedResults.map(({ feed, status, items }) => ({ feed, status, articles: items.length })),
+      fetchedAt: checkedAt, feedsOk, feedsTotal: feedResults.length,
+      sourceCountriesCount: countriesCovered.length,
+      feedStatus: feedResults.map(({ feed, country, language, status, items }) => ({ feed, country, language, status, articles: items.length, checkedAt })),
       topicCounts,
-      methodology: 'RSS directos de medios + Google News RSS complementario. Clasificación multietiqueta heurística; detección geográfica mediante diccionario explícito; agrupación ponderada por similitud de titulares, resúmenes, entidades y ventana temporal de 72 horas. Los resultados requieren revisión humana.'
+      methodology: 'RSS directos de medios con comprobación en cada ciclo de actualización (caché de 5 minutos). Deduplicación por URL canónica y republicación casi idéntica dentro de un mismo medio. Agrupación de acontecimientos con similitud conservadora de titulares, resúmenes, entidades y ventana temporal de 72 horas. Pluralidad = medios editoriales únicos y países de origen de esos medios dentro de la muestra; no equivale a cobertura mundial completa.'
     });
   } catch (error) {
     console.error('[PANORAMA /api/news] Error al procesar las noticias:', error);

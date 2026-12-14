@@ -1,6 +1,15 @@
-# PANORAMA — versión 0.7
+# PANORAMA — versión 1.0
 
 Agregador personal de actualidad internacional en español y otros idiomas. PANORAMA reúne publicaciones de distintos medios mediante RSS, las clasifica por tema y permite comparar la cobertura y el contexto editorial de las fuentes.
+
+## Novedades de la versión 1.0
+- Ampliación del catálogo a 32 fuentes RSS directas candidatas, con diversidad de regiones e idiomas. El panel distingue feeds activos (respuesta con artículos), vacíos y con error; no presenta los 32 como activos por defecto.
+- Verificación de cada feed en cada ciclo de actualización; la caché de la API es de cinco minutos y conserva el último resultado durante la revalidación.
+- Deduplicación por URL canónica (eliminando parámetros de seguimiento) y detección de republicaciones casi idénticas del mismo medio dentro de 36 horas.
+- Agrupación de acontecimientos con umbral de similitud más conservador para reducir falsos agrupamientos.
+- Indicador de pluralidad por acontecimiento: cantidad de medios y países de origen de esas fuentes, calculados solo con publicaciones identificadas.
+- El mapa muestra el nombre del país al pasar el cursor mediante tooltip, y permite seleccionarlo con clic o teclado; en móviles, al tocarlo.
+- Se retiró la atribución fija de resultados de Google News a Reuters/AP: sin identificación verificable del editor original, inflaba artificialmente la pluralidad.
 
 ## Novedades de la versión 0.7
 - Comparador heurístico de coberturas dentro del expediente de cada acontecimiento.
@@ -36,7 +45,7 @@ La agrupación de artículos en un mismo acontecimiento es heurística: pondera 
 
 ## Fuentes y disponibilidad
 
-La API consulta RSS directos de BBC Mundo, DW Español, El País, El Mundo, France 24, The Guardian, Al Jazeera, The New York Times, The Washington Post, South China Morning Post, Times of India, La Nación, Clarín y Página/12. También consulta Google News RSS para complementar resultados de Reuters y Associated Press.
+La API monitorea 32 endpoints RSS directos: BBC Mundo, DW Español, El País, El Mundo, France 24, The Guardian, Al Jazeera, The New York Times, The Washington Post, South China Morning Post, Times of India, La Nación, Clarín, Página/12, NPR, CBC News, ABC News Australia, NHK World, The Hindu, The Japan Times, The Korea Herald, Euronews, RFI Español, VOA Español, El Tiempo, El Universal, Folha de S.Paulo, O Globo, Africanews, The Africa Report, The Moscow Times y The Straits Times. La lista representa fuentes configuradas para monitoreo: solo se cuentan como activas las que responden y entregan artículos en la consulta. La disponibilidad se revisa en cada ciclo de actualización (caché de cinco minutos).
 
 Los feeds pueden cambiar, limitar solicitudes o quedar temporalmente fuera de servicio. Un fallo individual no debería detener los demás feeds. La disponibilidad y el número de artículos varían según cada fuente.
 
@@ -74,9 +83,9 @@ npx vercel dev
 No requiere claves de IA, Groq ni Supabase.
 
 ## Próximas mejoras recomendadas
-1. Traducción al español de titulares y resúmenes, conservando el original.
-2. Ampliar y auditar los feeds por región.
-3. Corrección manual de temas, entidades y agrupaciones.
+1. Auditar feed por feed las nuevas fuentes en producción y reemplazar endpoints que fallen de forma persistente.
+2. Corrección manual de agrupaciones, entidades y ubicaciones.
+3. Traducción al español de titulares y resúmenes, conservando el original.
 4. Historial de acontecimientos y listas de seguimiento.
 ### Etapa 4 — Panorama geopolítico
 La navegación incorpora «Panorama geopolítico», una vista regional construida con los países, territorios, organizaciones y regiones detectados en los titulares y resúmenes RSS. Permite filtrar acontecimientos por región y tema, consultar actores mencionados y abrir el expediente de comparación de cada cobertura. Los indicadores describen exclusivamente la muestra de feeds recuperada; no constituyen un mapa exhaustivo de conflictos ni una verificación independiente de los hechos.
