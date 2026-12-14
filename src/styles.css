@@ -131,3 +131,42 @@
 .comparison-event-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:8px;border-top:1px solid #edf0f2}
 .comparison-event-foot small{font-size:9px;color:#929ba5}
 @media(max-width:700px){.directory-sort{width:100%;justify-content:space-between}.directory-sort select{flex:1}.comparison-event-grid{grid-template-columns:1fr}.comparison-event-foot{align-items:flex-start;flex-direction:column}.comparison-event-foot .open-story{width:100%}}
+
+/* PANORAMA 2.0 · archivo de medios, observatorio y navegación ampliada */
+.main-nav{flex-wrap:wrap}
+.comparison-event-sources button{padding:5px 7px;background:#f1f3f5;border:1px solid #e5e8eb;color:#596779;font:inherit;font-size:9px;cursor:pointer}
+.comparison-event-sources button:hover,.trend-source:hover{border-color:#b58c5b;background:#fbf6ef;color:#765b39}
+.source-open{margin-top:14px;width:100%}
+.source-detail{max-width:980px}
+.source-detail-stats{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:15px 0;border-top:1px solid #edf0f2;border-bottom:1px solid #edf0f2;margin:18px 0}
+.source-detail-stats strong{font:27px Georgia,serif;color:#26394c}
+.source-detail-stats span{font-size:10px;color:#778393;margin-right:12px}
+.source-detail-filters{display:flex;gap:9px;margin:15px 0;flex-wrap:wrap}
+.source-detail-filters input,.source-detail-filters select{flex:1;min-width:190px;padding:11px 12px;border:1px solid #d8dfe4;background:#fff;color:#445367;font:inherit;font-size:11px}
+.source-news-list{display:grid;gap:10px;max-height:55vh;overflow:auto;padding-right:3px}
+.source-news-item{padding:15px;border:1px solid #e5e9ec;background:#fff}
+.source-news-item h3{font:500 18px/1.4 Georgia,serif;color:#26394c;margin:7px 0}
+.source-news-item p{font-size:11px;line-height:1.6;color:#697788}
+.source-news-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.source-news-actions a{font-size:10px;color:#8a673d}
+.trend-layout{display:grid;grid-template-columns:1.2fr .8fr;gap:14px;margin:20px 0}
+.trend-panel{background:#fff;border:1px solid #e1e5e9;padding:19px;min-width:0}
+.trend-panel h3{font:500 21px Georgia,serif;color:#26394c;margin:0 0 5px}
+.trend-panel>p{font-size:10px;color:#8993a0;margin:0 0 15px}
+.trend-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #edf0f2}
+.trend-rank{font:19px Georgia,serif;color:#a9875c;width:20px}
+.trend-info{flex:1;min-width:0}
+.trend-info strong,.trend-info small{display:block}
+.trend-info strong{font-size:11px;color:#35465a}
+.trend-info small{font-size:9px;color:#929ba5;margin:3px 0 6px}
+.trend-row>b{font:20px Georgia,serif;color:#26394c}
+.trend-track{height:5px;background:#edf0f2;overflow:hidden}
+.trend-track i{display:block;height:100%;background:#a9875c}
+.trend-source{display:flex;width:100%;justify-content:space-between;gap:10px;padding:10px 8px;border:1px solid transparent;border-bottom-color:#edf0f2;background:#fff;text-align:left;color:#536174;font:inherit;font-size:10px;cursor:pointer}
+.trend-source b{color:#26394c}
+@media(max-width:700px){.trend-layout{grid-template-columns:1fr}.source-detail{padding:16px}.source-detail-stats{gap:7px}.main-nav{gap:5px}.main-nav button{flex:1 1 46%}}
+.source-name-button{width:100%;border:0;background:transparent;text-align:left;cursor:pointer;padding:0;color:inherit}
+.source-name-button:hover strong{color:#9a7547;text-decoration:underline}
+.source-name-button small{display:block}
+.comparison-toolbar{display:flex;gap:9px;flex-wrap:wrap;margin:15px 0}
+.comparison-toolbar input,.comparison-toolbar select{flex:1;min-width:190px;padding:10px 12px;border:1px solid #d8dfe4;background:#fff;color:#445367;font:inherit;font-size:11px}

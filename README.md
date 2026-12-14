@@ -1,6 +1,16 @@
-# PANORAMA — versión 1.0
+# PANORAMA — versión 2.0
 
 Agregador personal de actualidad internacional en español y otros idiomas. PANORAMA reúne publicaciones de distintos medios mediante RSS, las clasifica por tema y permite comparar la cobertura y el contexto editorial de las fuentes.
+
+## Novedades de la versión 2.0
+- Nueva sección **Observatorio de tendencias**: distribución actual de publicaciones por tema y medios con mayor volumen en la muestra disponible. No presenta crecimiento histórico porque todavía no hay almacenamiento persistente de series temporales.
+- En el comparador, los nombres de los medios son interactivos: permiten abrir el archivo de ese medio con todas las publicaciones disponibles en la consulta actual, aunque no pertenezcan al acontecimiento comparado.
+- La ficha de cada medio permite buscar y filtrar sus noticias por tema, consultar su contexto editorial, abrir la lectura rápida, regresar al acontecimiento o visitar la publicación original.
+- Los nombres de los medios también son accesibles desde la matriz comparativa de cada acontecimiento, desde el directorio y desde el Observatorio.
+- El directorio permite abrir el archivo de noticias de cada medio y muestra cuántas publicaciones suyas están disponibles. Incluye filtros por orientación y país, y búsqueda sobre nombre, propiedad y financiación.
+- El comparador permite buscar por acontecimiento, medio o términos y filtrar por tema.
+- Se corrigieron dos entradas duplicadas del catálogo (Folha de S.Paulo y O Globo) que sobreescribían sus fichas editoriales anteriores.
+- Se conserva el criterio de no inferir que todos los artículos de un medio comparten su orientación editorial.
 
 ## Novedades de la versión 1.0
 - Ampliación del catálogo a 32 fuentes RSS directas candidatas, con diversidad de regiones e idiomas. El panel distingue feeds activos (respuesta con artículos), vacíos y con error; no presenta los 32 como activos por defecto.
@@ -52,6 +62,8 @@ Los feeds pueden cambiar, limitar solicitudes o quedar temporalmente fuera de se
 Los medios publican en distintos idiomas. Esta versión no traduce automáticamente los artículos: el título y el resumen pueden aparecer en el idioma original del feed.
 
 ## Limitaciones
+- El archivo de cada medio incluye todas las noticias recuperadas en la consulta RSS actual; no es un archivo histórico completo del sitio editorial.
+- El Observatorio muestra distribución de la muestra actual. Para calcular aumentos o caídas de atención a lo largo del tiempo hace falta persistir capturas históricas (por ejemplo, en una base de datos o almacenamiento externo).
 - RSS no garantiza una cobertura mundial completa ni equilibrada.
 - Un medio puede tener varias secciones y líneas editoriales diferentes; la ficha describe rasgos institucionales generales.
 - Orientación editorial no equivale a veracidad. PANORAMA no califica automáticamente la confiabilidad de una noticia.
