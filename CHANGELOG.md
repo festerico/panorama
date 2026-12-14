@@ -23,3 +23,13 @@
 - Caché local persistente en IndexedDB, con respaldo en localStorage.
 - Nuevo servicio SQLite central para compartir traducciones entre dispositivos mediante volumen persistente.
 - El gateway trata la caché central como opcional: si falla, continúa con Argos y M2M100.
+
+
+## PANORAMA 2.3 — Traducción con APIs externas
+
+- Reemplaza los motores autoalojados Argos/M2M100 por Azure Translator F0 y Google Cloud Translation Basic v2 como respaldo opcional.
+- Las claves permanecen en variables privadas del servidor Vercel.
+- Google queda deshabilitado por defecto hasta configurar límites de cuota que eviten cargos por exceso.
+- Se conserva la traducción progresiva, la cola limitada, la caché IndexedDB y el original cuando falla la traducción.
+- Se elimina la dependencia de Docker y de servidores externos propios.
+- La caché central compartida no está incluida en esta versión.

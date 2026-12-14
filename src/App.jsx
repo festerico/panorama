@@ -26,7 +26,6 @@ function ArticleTranslation({ article, compact = false, titleId }) {
   const [translated, setTranslated] = useState(null);
   const [status, setStatus] = useState(language === 'es' ? 'original' : 'waiting');
   const [showOriginal, setShowOriginal] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
   const hostRef = useRef(null);
   const [isNearViewport, setIsNearViewport] = useState(false);
 
@@ -56,7 +55,7 @@ function ArticleTranslation({ article, compact = false, titleId }) {
     const source = `${language}\u241f${originalTitle}\u241f${originalSummary}`;
     let hash = 2166136261;
     for (let i = 0; i < source.length; i++) { hash ^= source.charCodeAt(i); hash = Math.imul(hash, 16777619); }
-    const cacheKey = `panorama:translation:v2:${(hash >>> 0).toString(36)}`;
+    const cacheKey = `panorama:translation:v3:${(hash >>> 0).toString(36)}`;
     setStatus('loading');
     enqueueTranslation(cacheKey, async () => {
       const cached = await getTranslationCache(cacheKey);
@@ -74,7 +73,7 @@ function ArticleTranslation({ article, compact = false, titleId }) {
       if (!cancelled) { setTranslated(result); setStatus('ready'); }
     }).catch(() => { if (!cancelled) setStatus('unavailable'); });
     return () => { cancelled = true; };
-  }, [language, originalTitle, originalSummary, retryCount, isNearViewport]);
+  }, [language, originalTitle, originalSummary, isNearViewport]);
 
   const useTranslation = status === 'ready' && !showOriginal;
   const TitleTag = compact ? 'h3' : 'h2';
@@ -82,7 +81,7 @@ function ArticleTranslation({ article, compact = false, titleId }) {
     {language && language !== 'es' && <div className="translation-toolbar">
       <span className={`translation-state ${status}`}>{status === 'waiting' ? 'Traducción en espera' : status === 'loading' ? 'Traduciendo al español…' : status === 'ready' ? `Español · ${translated?.engine || 'caché'}` : status === 'unavailable' ? 'Traducción no disponible · original' : 'Original en español'}</span>
       {status === 'ready' && <button type="button" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? 'Ver en español' : 'Ver original'}</button>}
-      {status === 'unavailable' && <button type="button" onClick={() => { setStatus('waiting'); setIsNearViewport(true); setRetryCount(value => value + 1); }}>Reintentar</button>}
+      {status === 'unavailable' && <span className="translation-retry-note">Se conserva el original. La traducción podrá reintentarse al volver a consultar la noticia.</span>}
     </div>}
     <TitleTag id={titleId}>{useTranslation ? translated.title : originalTitle}</TitleTag>
     {(useTranslation ? translated.summary : originalSummary) && <p>{useTranslation ? translated.summary : originalSummary}</p>}

@@ -59,7 +59,7 @@ La API monitorea 32 endpoints RSS directos: BBC Mundo, DW Español, El País, El
 
 Los feeds pueden cambiar, limitar solicitudes o quedar temporalmente fuera de servicio. Un fallo individual no debería detener los demás feeds. La disponibilidad y el número de artículos varían según cada fuente.
 
-Los medios publican en distintos idiomas. PANORAMA puede traducir titulares y resúmenes RSS al español con dos motores autoalojados, conservando siempre el original.
+Los medios publican en distintos idiomas. PANORAMA traduce titulares y resúmenes RSS al español mediante Azure Translator y Google Cloud Translation como respaldo, conservando siempre el original.
 
 ## Limitaciones
 - El archivo de cada medio incluye todas las noticias recuperadas en la consulta RSS actual; no es un archivo histórico completo del sitio editorial.
@@ -90,10 +90,10 @@ npx vercel dev
 1. Subir el contenido de esta carpeta a GitHub.
 2. Importar el repositorio desde Vercel.
 3. Framework: Vite; Build command: `npm run build`; Output directory: `dist`.
-4. Configurar `ARGOS_TRANSLATE_URL`, `M2M100_TRANSLATE_URL` y `PANORAMA_TRANSLATION_TOKEN` en las variables de entorno de Vercel. Para caché compartida, configurar además `TRANSLATION_CACHE_URL` y publicar el servicio SQLite mediante HTTPS y autenticación.
+4. Configurar las variables privadas de Azure Translator en Vercel. Google se habilita como respaldo sólo después de establecer y comprobar límites de cuota que impidan cargos por encima del nivel gratuito.
 5. Desplegar. Las APIs se encuentran en `/api/news` y `/api/translate`.
 
-No requiere claves de IA comerciales, Groq ni Supabase. La pasarela necesita URLs y un token privado para los servicios autoalojados.
+Las claves de los proveedores se guardan exclusivamente en variables privadas de Vercel; nunca en el navegador ni en variables `VITE_*`.
 
 ## Próximas mejoras recomendadas
 1. Auditar feed por feed las nuevas fuentes en producción y reemplazar endpoints que fallen de forma persistente.
@@ -112,20 +112,20 @@ La vista geopolítica carga polígonos de países en GeoJSON desde el catálogo 
 
 Datos cartográficos: Natural Earth, distribución GeoJSON mediante geojson.xyz.
 
-## Traducción al español (versión 2.2)
+## Traducción al español (versión 2.3)
 
-PANORAMA incorpora traducción de titulares y resúmenes RSS con dos motores abiertos autoalojados y conmutación automática:
+PANORAMA utiliza dos proveedores externos, sin ejecutar ni descargar modelos en los dispositivos:
 
-- **Primario:** Argos Translate, ejecutado localmente.
-- **Respaldo:** M2M100 418M, ejecutado localmente y con licencia MIT.
+- **Principal:** Azure AI Translator F0. Microsoft publica hasta 2 millones de caracteres gratuitos al mes.
+- **Respaldo:** Google Cloud Translation Basic v2. Google publica un crédito mensual equivalente a los primeros 500.000 caracteres de traducción NMT; el uso por encima de ese crédito puede generar cargos si la facturación está activa. Por eso Google permanece deshabilitado hasta configurar límites de cuota estrictos en Google Cloud.
 
-La interfaz intenta mostrar la versión en español, permite alternar con el original y conserva el original cuando la traducción no está disponible. Las traducciones satisfactorias se guardan en IndexedDB del navegador y en la caché SQLite central cuando está configurada. La API mantiene además una caché de memoria limitada mientras vive el proceso.
+La API `/api/translate` mantiene las claves en el servidor. Azure se intenta primero; Google sólo se usa si Azure falla por una causa distinta de cuota/rate limit y el respaldo fue habilitado expresamente. Si no hay proveedor disponible, se conserva el artículo original. Un HTTP 429 detiene los intentos para evitar consumir la cuota del segundo proveedor.
 
-La función serverless `/api/translate` actúa como pasarela: requiere `ARGOS_TRANSLATE_URL` y `M2M100_TRANSLATE_URL` configurados para alcanzar dos servicios autoalojados. Los servicios y sus instrucciones están en `translation/`. Vercel no ejecuta estos modelos dentro de la función serverless: deben alojarse en infraestructura persistente administrada por el proyecto. El software y los modelos seleccionados son gratuitos bajo sus licencias, pero el hardware, la electricidad y el alojamiento pueden tener costo. No se usa una API comercial ni una cuota gratuita temporal.
+La traducción cubre el título y el resumen RSS, no el artículo completo. Las traducciones se guardan en IndexedDB del navegador; la caché de memoria del servidor es temporal y no se comparte entre instancias o dispositivos.
 
-La traducción cubre únicamente el título y el resumen disponibles en el RSS, no el artículo completo del medio. La traducción automática puede cometer errores: el original permanece accesible y debe prevalecer para citas textuales o verificaciones.
+Consulta `translation/README.md` para configurar las credenciales y proteger el uso gratuito. Las cuotas y la disponibilidad dependen de cada proveedor y cuenta; la aplicación no puede garantizar disponibilidad permanente.
 
 
-## Traducción progresiva y caché compartida (2.2)
+## Traducción progresiva y caché local
 
-Las traducciones se solicitan cuando una noticia se aproxima a la zona visible, con una cola por pestaña limitada a dos tareas simultáneas. Cada navegador conserva traducciones en IndexedDB. Para compartir resultados entre dispositivos, el despliegue incluye un servicio SQLite independiente con volumen persistente; si no está configurado o no responde, el sistema continúa con los motores sin caché central. Los modelos nunca se descargan en los dispositivos.
+Las traducciones se solicitan cuando una noticia se aproxima a la zona visible, con una cola por pestaña limitada a dos tareas simultáneas. Cada navegador conserva traducciones en IndexedDB. No se descargan modelos en los dispositivos. La caché compartida entre instancias/dispositivos queda pendiente de incorporar un almacenamiento persistente administrado. Las noticias originales no dependen de que la traducción esté disponible.
