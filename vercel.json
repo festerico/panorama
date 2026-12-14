@@ -3,6 +3,11 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/news.js": { "maxDuration": 30 }
+    "api/news.js": {
+      "maxDuration": 30
+    },
+    "api/translate.js": {
+      "maxDuration": 30
+    }
   }
 }

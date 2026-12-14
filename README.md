@@ -1,4 +1,4 @@
-# PANORAMA — versión 2.0
+# PANORAMA — versión 2.2
 
 Agregador personal de actualidad internacional en español y otros idiomas. PANORAMA reúne publicaciones de distintos medios mediante RSS, las clasifica por tema y permite comparar la cobertura y el contexto editorial de las fuentes.
 
@@ -59,7 +59,7 @@ La API monitorea 32 endpoints RSS directos: BBC Mundo, DW Español, El País, El
 
 Los feeds pueden cambiar, limitar solicitudes o quedar temporalmente fuera de servicio. Un fallo individual no debería detener los demás feeds. La disponibilidad y el número de artículos varían según cada fuente.
 
-Los medios publican en distintos idiomas. Esta versión no traduce automáticamente los artículos: el título y el resumen pueden aparecer en el idioma original del feed.
+Los medios publican en distintos idiomas. PANORAMA puede traducir titulares y resúmenes RSS al español con dos motores autoalojados, conservando siempre el original.
 
 ## Limitaciones
 - El archivo de cada medio incluye todas las noticias recuperadas en la consulta RSS actual; no es un archivo histórico completo del sitio editorial.
@@ -90,14 +90,15 @@ npx vercel dev
 1. Subir el contenido de esta carpeta a GitHub.
 2. Importar el repositorio desde Vercel.
 3. Framework: Vite; Build command: `npm run build`; Output directory: `dist`.
-4. Desplegar. La API se encuentra en `/api/news`.
+4. Configurar `ARGOS_TRANSLATE_URL`, `M2M100_TRANSLATE_URL` y `PANORAMA_TRANSLATION_TOKEN` en las variables de entorno de Vercel. Para caché compartida, configurar además `TRANSLATION_CACHE_URL` y publicar el servicio SQLite mediante HTTPS y autenticación.
+5. Desplegar. Las APIs se encuentran en `/api/news` y `/api/translate`.
 
-No requiere claves de IA, Groq ni Supabase.
+No requiere claves de IA comerciales, Groq ni Supabase. La pasarela necesita URLs y un token privado para los servicios autoalojados.
 
 ## Próximas mejoras recomendadas
 1. Auditar feed por feed las nuevas fuentes en producción y reemplazar endpoints que fallen de forma persistente.
 2. Corrección manual de agrupaciones, entidades y ubicaciones.
-3. Traducción al español de titulares y resúmenes, conservando el original.
+3. Historial de acontecimientos y listas de seguimiento.
 4. Historial de acontecimientos y listas de seguimiento.
 ### Etapa 4 — Panorama geopolítico
 La navegación incorpora «Panorama geopolítico», una vista regional construida con los países, territorios, organizaciones y regiones detectados en los titulares y resúmenes RSS. Permite filtrar acontecimientos por región y tema, consultar actores mencionados y abrir el expediente de comparación de cada cobertura. Los indicadores describen exclusivamente la muestra de feeds recuperada; no constituyen un mapa exhaustivo de conflictos ni una verificación independiente de los hechos.
@@ -110,3 +111,21 @@ La vista geopolítica carga polígonos de países en GeoJSON desde el catálogo 
 **Criterio de vinculación:** un país se asocia a una noticia cuando aparece en el título, resumen RSS o entidades detectadas. El punto mostrado es el centro aproximado del territorio y no una coordenada del acontecimiento. Para mostrar ubicaciones exactas en futuras versiones se necesitarán coordenadas verificadas por noticia. La cobertura depende de los feeds disponibles.
 
 Datos cartográficos: Natural Earth, distribución GeoJSON mediante geojson.xyz.
+
+## Traducción al español (versión 2.2)
+
+PANORAMA incorpora traducción de titulares y resúmenes RSS con dos motores abiertos autoalojados y conmutación automática:
+
+- **Primario:** Argos Translate, ejecutado localmente.
+- **Respaldo:** M2M100 418M, ejecutado localmente y con licencia MIT.
+
+La interfaz intenta mostrar la versión en español, permite alternar con el original y conserva el original cuando la traducción no está disponible. Las traducciones satisfactorias se guardan en IndexedDB del navegador y en la caché SQLite central cuando está configurada. La API mantiene además una caché de memoria limitada mientras vive el proceso.
+
+La función serverless `/api/translate` actúa como pasarela: requiere `ARGOS_TRANSLATE_URL` y `M2M100_TRANSLATE_URL` configurados para alcanzar dos servicios autoalojados. Los servicios y sus instrucciones están en `translation/`. Vercel no ejecuta estos modelos dentro de la función serverless: deben alojarse en infraestructura persistente administrada por el proyecto. El software y los modelos seleccionados son gratuitos bajo sus licencias, pero el hardware, la electricidad y el alojamiento pueden tener costo. No se usa una API comercial ni una cuota gratuita temporal.
+
+La traducción cubre únicamente el título y el resumen disponibles en el RSS, no el artículo completo del medio. La traducción automática puede cometer errores: el original permanece accesible y debe prevalecer para citas textuales o verificaciones.
+
+
+## Traducción progresiva y caché compartida (2.2)
+
+Las traducciones se solicitan cuando una noticia se aproxima a la zona visible, con una cola por pestaña limitada a dos tareas simultáneas. Cada navegador conserva traducciones en IndexedDB. Para compartir resultados entre dispositivos, el despliegue incluye un servicio SQLite independiente con volumen persistente; si no está configurado o no responde, el sistema continúa con los motores sin caché central. Los modelos nunca se descargan en los dispositivos.

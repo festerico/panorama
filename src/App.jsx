@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { enqueueTranslation, getTranslationCache, setTranslationCache } from './translationQueue';
 import { mediaProfiles, profileFor } from './mediaProfiles';
 
 const topics = [
@@ -17,6 +18,76 @@ const formatDate = value => {
   return Number.isNaN(date.getTime()) ? 'Fecha no disponible' : date.toLocaleString('es-AR', { dateStyle:'medium', timeStyle:'short' });
 };
 const percent = (n, total) => total ? Math.round(n / total * 100) : 0;
+
+function ArticleTranslation({ article, compact = false, titleId }) {
+  const language = String(article.language || '').toLowerCase().slice(0, 2);
+  const originalTitle = article.title || '';
+  const originalSummary = article.summary || '';
+  const [translated, setTranslated] = useState(null);
+  const [status, setStatus] = useState(language === 'es' ? 'original' : 'waiting');
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const hostRef = useRef(null);
+  const [isNearViewport, setIsNearViewport] = useState(false);
+
+  useEffect(() => {
+    if (language === 'es' || !language || (!originalTitle && !originalSummary)) {
+      setStatus('original');
+      return;
+    }
+    const node = hostRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setIsNearViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setIsNearViewport(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: '320px 0px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [language, originalTitle, originalSummary]);
+
+  useEffect(() => {
+    if (!language || language === 'es' || (!originalTitle && !originalSummary) || !isNearViewport) return;
+    let cancelled = false;
+    const source = `${language}\u241f${originalTitle}\u241f${originalSummary}`;
+    let hash = 2166136261;
+    for (let i = 0; i < source.length; i++) { hash ^= source.charCodeAt(i); hash = Math.imul(hash, 16777619); }
+    const cacheKey = `panorama:translation:v2:${(hash >>> 0).toString(36)}`;
+    setStatus('loading');
+    enqueueTranslation(cacheKey, async () => {
+      const cached = await getTranslationCache(cacheKey);
+      if (cached?.title && typeof cached.title === 'string') return { ...cached, cached: true };
+      const response = await fetch('/api/translate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ texts: [originalTitle, originalSummary || originalTitle], sourceLanguage: language, targetLanguage: 'es' })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Traducción no disponible');
+      const result = { title: data.translations[0], summary: originalSummary ? data.translations[1] : '', engine: data.engine };
+      await setTranslationCache(cacheKey, result);
+      return result;
+    }).then(result => {
+      if (!cancelled) { setTranslated(result); setStatus('ready'); }
+    }).catch(() => { if (!cancelled) setStatus('unavailable'); });
+    return () => { cancelled = true; };
+  }, [language, originalTitle, originalSummary, retryCount, isNearViewport]);
+
+  const useTranslation = status === 'ready' && !showOriginal;
+  const TitleTag = compact ? 'h3' : 'h2';
+  return <div className={`article-translation ${compact ? 'translation-compact' : ''}`} ref={hostRef}>
+    {language && language !== 'es' && <div className="translation-toolbar">
+      <span className={`translation-state ${status}`}>{status === 'waiting' ? 'Traducción en espera' : status === 'loading' ? 'Traduciendo al español…' : status === 'ready' ? `Español · ${translated?.engine || 'caché'}` : status === 'unavailable' ? 'Traducción no disponible · original' : 'Original en español'}</span>
+      {status === 'ready' && <button type="button" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? 'Ver en español' : 'Ver original'}</button>}
+      {status === 'unavailable' && <button type="button" onClick={() => { setStatus('waiting'); setIsNearViewport(true); setRetryCount(value => value + 1); }}>Reintentar</button>}
+    </div>}
+    <TitleTag id={titleId}>{useTranslation ? translated.title : originalTitle}</TitleTag>
+    {(useTranslation ? translated.summary : originalSummary) && <p>{useTranslation ? translated.summary : originalSummary}</p>}
+  </div>;
+}
 
 function SpectrumTag({ profile }) {
   return <span className={`bias ${profile.spectrum}`}>{profile.orientation}</span>;
@@ -124,8 +195,8 @@ function PerspectiveMatrix({ story, onOpenSource }) {
             <button className="perspective-source-name source-name-button" onClick={() => onOpenSource?.(profile.name)}><strong>{profile.name}</strong><small>{profile.country} · {profile.kind} · Ver todas sus noticias →</small></button>
             {articles.map((article, index) => <div className="perspective-publication" key={`${article.link || article.title}-${index}`}>
               <time>{formatDate(article.pubDate)}</time>
-              <h4>{article.title}</h4>
-              {article.summary ? <p>{article.summary}</p> : <p className="muted-note">Este feed no proporcionó un resumen.</p>}
+              <ArticleTranslation article={article} compact />
+              {!article.summary && <p className="muted-note">Este feed no proporcionó un resumen.</p>}
               {article.link && <a className="read-link" href={article.link} target="_blank" rel="noreferrer">Leer en el medio original ↗</a>}
             </div>)}
           </article>)}
@@ -144,7 +215,7 @@ function StoryDetail({ story, onClose, onOpenSource }) {
   return <div className="modal-backdrop" role="presentation" onMouseDown={e => e.target === e.currentTarget && onClose()}>
     <section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title">
       <div className="modal-top"><span className="eyebrow">EXPEDIENTE DE COBERTURA · {story.topicLabel}</span><button className="icon-button" onClick={onClose} aria-label="Cerrar">×</button></div>
-      <h2 id="detail-title">{story.title}</h2>
+      {story.articles[0] ? <ArticleTranslation article={story.articles[0]} titleId="detail-title" /> : <h2 id="detail-title">{story.title}</h2>}
       <p className="detail-intro">{story.articles.length} artículos recuperados de {unique.length} medios distintos y {story.countryCount ?? new Set(story.articles.map(a=>a.country).filter(Boolean)).size} países de origen. La selección refleja los resultados disponibles en el feed, no la totalidad de la cobertura mundial.</p>
       {story.topics?.length > 0 && <div className="detail-topic-list"><strong>Temas detectados</strong>{story.topics.map(item => <span key={item.id}>{item.label}</span>)}</div>}
       {story.entities?.length > 0 && <div className="detail-topic-list"><strong>Países, territorios y actores identificados</strong>{story.entities.map(item => <span key={item.name}>{item.name} · {item.region}</span>)}</div>}
@@ -174,7 +245,7 @@ function StoryCard({ story, onOpen }) {
     <div className="card-meta"><span>{story.topicLabel}</span><span>{formatDate(story.updatedAt)}</span></div>
     {story.topics?.length > 1 && <div className="story-tags">{story.topics.map(item => <span key={item.id}>{item.label}</span>)}</div>}
     {story.entities?.length > 0 && <div className="story-context"><span>EN FOCO</span>{story.entities.slice(0,4).map(item => <b key={item.name}>{item.name}</b>)}{story.regions?.length > 0 && <small>{story.regions.slice(0,2).join(' · ')}</small>}</div>}
-    <h3>{story.title}</h3>
+    {story.articles[0] ? <ArticleTranslation article={story.articles[0]} compact /> : <h3>{story.title}</h3>}
     <div className="story-count">{story.articles.length} {story.articles.length === 1 ? 'artículo' : 'artículos'} · {unique.length} {unique.length === 1 ? 'medio' : 'medios'} · {story.countryCount ?? new Set(story.articles.map(a=>a.country).filter(Boolean)).size} países</div><div className="plurality-indicator">{story.pluralityLabel || `${unique.length} medios de ${new Set(story.articles.map(a=>a.country).filter(Boolean)).size} países`}</div>
     <div className="topic-confidence">Clasificación temática automática · confianza {story.topicConfidence === 'alta' ? 'alta' : story.topicConfidence === 'media' ? 'media' : 'baja'}</div>
     <div className="mini-bar">{counts.map(item => <span key={item.key} className={`bar-${item.key}`} style={{width:`${percent(item.count, unique.length)}%`}} title={`${spectrumLabels[item.key]}: ${item.count}`}/>)}</div>
@@ -191,8 +262,8 @@ function ArticleReader({ article, onClose, onCompare }) {
     <section className="detail-modal article-reader" role="dialog" aria-modal="true" aria-labelledby="reader-title">
       <div className="modal-top"><span className="eyebrow">LECTURA RÁPIDA · NOTICIA INDIVIDUAL</span><button className="icon-button" onClick={onClose} aria-label="Cerrar">×</button></div>
       <div className="reader-source"><div><strong>{profile.name}</strong><span>{article.country || profile.country} · {article.language?.toUpperCase() || 'Idioma no indicado'} · {formatDate(article.pubDate)}</span></div><SpectrumTag profile={profile}/></div>
-      <h2 id="reader-title">{article.title}</h2>
-      {article.summary ? <div className="reader-summary"><span className="eyebrow">RESUMEN DISPONIBLE EN EL FEED</span><p>{article.summary}</p></div> : <p className="detail-intro">El feed no proporcionó un resumen para esta publicación. Podés consultar el artículo completo en el sitio del medio.</p>}
+      <div className="reader-summary"><span className="eyebrow">TÍTULO Y RESUMEN DEL FEED</span><ArticleTranslation article={article} titleId="reader-title" /></div>
+      {!article.summary && <p className="detail-intro">El feed no proporcionó un resumen para esta publicación. Podés consultar el artículo completo en el sitio del medio.</p>}
       <div className="reader-profile"><h3>Quién informa</h3><SourceProfile source={article.source}/></div>
       <div className="reader-actions">
         {article.link && <a className="read-link reader-original" href={article.link} target="_blank" rel="noreferrer">Leer artículo original en {profile.name} ↗</a>}
@@ -208,8 +279,7 @@ function ArticleCard({ article, onRead }) {
   return <article className="article-card">
     <div className="article-card-top"><span>{article.topicLabel || article.topic || 'Actualidad internacional'}</span><time>{formatDate(article.pubDate)}</time></div>
     <div className="article-card-source"><strong>{profile.name}</strong><SpectrumTag profile={profile}/></div>
-    <h3>{article.title}</h3>
-    {article.summary && <p>{article.summary}</p>}
+    <ArticleTranslation article={article} compact />
     <div className="article-card-meta"><span>{article.country || profile.country}</span><span>{article.language?.toUpperCase() || 'Idioma no indicado'}</span><span>{profile.kind}</span></div>
     <div className="article-card-actions"><button className="open-story" onClick={onRead}>Vista rápida y ficha del medio →</button>{article.link && <a href={article.link} target="_blank" rel="noreferrer">Ir al original ↗</a>}</div>
   </article>;
@@ -433,7 +503,7 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar"><a className="brand" href="#top"><span className="brand-mark">P</span><span>PANORAMA<small>EL MUNDO, DESDE DISTINTAS PERSPECTIVAS</small></span></a><div className="top-actions"><span className="live-indicator">AGREGADOR INTERNACIONAL</span><button className="refresh" onClick={loadNews} disabled={loading}>{loading ? 'Actualizando…' : '↻ Actualizar'}</button></div></header>
     <main id="top">
-      <section className="hero"><div className="hero-copy"><div className="eyebrow">ACTUALIDAD INTERNACIONAL · VERSIÓN 2.0</div><h1>Una noticia.<br/><em>Distintas perspectivas.</em></h1><p>Compará cómo distintos medios informan sobre los mismos acontecimientos. Conocé quién publica, qué tipo de medio es y cuál es su contexto editorial.</p><div className="hero-stats"><span>COBERTURA INTERNACIONAL</span><i></i><span>FUENTES MULTILINGÜES</span><i></i><span>FUENTES IDENTIFICADAS</span></div></div><div className="hero-index"><span>ÍNDICE</span><strong>01—10</strong><small>POLÍTICA<br/>ECONOMÍA<br/>CONFLICTOS<br/>CIENCIA Y MÁS</small></div></section>
+      <section className="hero"><div className="hero-copy"><div className="eyebrow">ACTUALIDAD INTERNACIONAL · VERSIÓN 2.2</div><h1>Una noticia.<br/><em>Distintas perspectivas.</em></h1><p>Compará cómo distintos medios informan sobre los mismos acontecimientos. Conocé quién publica, qué tipo de medio es y cuál es su contexto editorial.</p><div className="hero-stats"><span>COBERTURA INTERNACIONAL</span><i></i><span>FUENTES MULTILINGÜES</span><i></i><span>FUENTES IDENTIFICADAS</span></div></div><div className="hero-index"><span>ÍNDICE</span><strong>01—10</strong><small>POLÍTICA<br/>ECONOMÍA<br/>CONFLICTOS<br/>CIENCIA Y MÁS</small></div></section>
       <nav className="main-nav"><button className={view==='coverage'?'selected':''} onClick={()=>setView('coverage')}>Noticias y coberturas <span>01</span></button><button className={view==='compare'?'selected':''} onClick={()=>setView('compare')}>Comparador de acontecimientos <span>02</span></button><button className={view==='blindspots'?'selected':''} onClick={()=>setView('blindspots')}>Cobertura desigual <span>03</span></button><button className={view==='sources'?'selected':''} onClick={()=>setView('sources')}>Directorio de medios <span>04</span></button><button className={view==='geopolitics'?'selected':''} onClick={()=>setView('geopolitics')}>Panorama geopolítico <span>05</span></button><button className={view==='trends'?'selected':''} onClick={()=>setView('trends')}>Observatorio de tendencias <span>06</span></button></nav>
       {view === 'coverage' && <>
         <section className="toolbar"><div className="tabs">{topics.map(t=><button key={t.id} className={topic===t.id?'tab active':'tab'} onClick={()=>setTopic(t.id)}>{t.label}</button>)}</div><div className="toolbar-filters"><div className="filter-selects"><select value={spectrum} onChange={e=>setSpectrum(e.target.value)} aria-label="Filtrar por orientación del medio"><option value="all">Todas las orientaciones</option><option value="left">Izquierda / progresista</option><option value="center">Centro / liberal</option><option value="right">Derecha / conservador</option><option value="agency">Agencias</option><option value="institutional">Públicos / institucionales</option><option value="state">Estatales</option><option value="unknown">Sin clasificar</option></select><select value={country} onChange={e=>setCountry(e.target.value)} aria-label="Filtrar por país"><option value="all">Todos los países</option>{availableCountries.map(value=><option key={value} value={value}>{value}</option>)}</select><select value={language} onChange={e=>setLanguage(e.target.value)} aria-label="Filtrar por idioma"><option value="all">Todos los idiomas</option><option value="es">Español</option><option value="en">Inglés</option></select><select value={source} onChange={e=>setSource(e.target.value)} aria-label="Filtrar por medio"><option value="all">Todos los medios</option>{availableSources.map(value=><option key={value} value={value}>{value}</option>)}</select></div><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar acontecimiento, palabra o medio…" aria-label="Buscar acontecimientos"/><button className="reset-filters" onClick={()=>{setTopic('all');setSpectrum('all');setCountry('all');setLanguage('all');setSource('all');setQuery('');}}>Limpiar filtros</button></div></section>
@@ -454,8 +524,8 @@ export default function App() {
       {view === 'sources' && <section className="directory-section"><div className="section-intro"><span className="eyebrow">CONTEXTO EDITORIAL</span><h2>Directorio de medios</h2><p>Una ficha orientativa para conocer país, tipo de medio, propiedad y financiación. La clasificación ideológica es una referencia general y no debe trasladarse automáticamente a cada artículo.</p></div><div className="directory-toolbar"><input value={sourceQuery} onChange={e=>setSourceQuery(e.target.value)} placeholder="Buscar medio, país o categoría…" aria-label="Buscar en directorio"/><label className="directory-sort">Ordenar por<select value={sourceSort} onChange={e=>setSourceSort(e.target.value)} aria-label="Ordenar directorio"><option value="orientation">Orientación política</option><option value="name">Nombre del medio</option><option value="country">País</option><option value="type">Tipo de medio</option></select></label><label className="directory-sort">Orientación<select value={sourceSpectrumFilter} onChange={e=>setSourceSpectrumFilter(e.target.value)}><option value="all">Todas</option><option value="left">Izquierda</option><option value="center">Centro</option><option value="right">Derecha</option><option value="agency">Agencias</option><option value="institutional">Públicos</option><option value="state">Estatales</option><option value="unknown">Sin clasificar</option></select></label><label className="directory-sort">País<select value={sourceCountryFilter} onChange={e=>setSourceCountryFilter(e.target.value)}><option value="all">Todos</option>{directoryCountries.map(c=><option key={c} value={c}>{c}</option>)}</select></label><span>{sourceDirectory.length} fichas de referencia</span></div><div className="source-grid">{sourceDirectory.map(profile=><article className="directory-card" key={profile.name}><SourceProfile source={profile.name}/><button className="open-story source-open" onClick={()=>{setSelectedSource(profile.name);setSourceArticleQuery('');setSourceTopicFilter('all')}}>Ver todas sus noticias ({allArticles.filter(a=>profileFor(a.source).name===profile.name).length}) →</button></article>)}</div></section>}
     </main>
       {view === 'trends' && <section className="directory-section"><div className="section-intro"><span className="eyebrow">OBSERVATORIO INTERNACIONAL</span><h2>Qué está captando la atención de los medios</h2><p>Una lectura descriptiva de la muestra RSS disponible. Los recuentos reflejan los feeds conectados y no una medida objetiva de importancia global.</p></div><div className="comparison-summary"><strong>{allArticles.length}</strong><span>publicaciones analizadas</span><strong>{new Set(allArticles.map(a=>profileFor(a.source).name)).size}</strong><span>medios únicos</span><strong>{stories.length}</strong><span>acontecimientos agrupados</span></div><div className="trend-layout"><section className="trend-panel"><h3>Temas con mayor presencia</h3><p>Ordenados por cantidad de publicaciones recuperadas.</p>{trendTopics.map((item,index)=><div className="trend-row" key={item.id}><span className="trend-rank">{index+1}</span><div className="trend-info"><strong>{item.label}</strong><small>{item.stories} acontecimientos · {item.sources} medios</small><div className="trend-track"><i style={{width:`${Math.max(4,item.articles/Math.max(...trendTopics.map(x=>x.articles))*100)}%`}}/></div></div><b>{item.articles}</b></div>)}</section><section className="trend-panel"><h3>Medios con más publicaciones</h3><p>Volumen dentro de los feeds conectados.</p>{trendSources.map((item,index)=><button className="trend-source" key={item.name} onClick={()=>{setSelectedSource(item.name);setSourceArticleQuery('');setSourceTopicFilter('all')}}><span>{index+1}. {item.name}</span><b>{item.count}</b></button>)}</section></div><p className="method-note">La vista no calcula tendencias temporales históricas todavía: muestra la distribución de la consulta actual. Para medir crecimiento o pérdida de atención se necesitará almacenar series históricas de cada actualización.</p></section>}
-    <footer><strong>PANORAMA</strong><span>Informarse también es conocer quién informa.</span><small>Proyecto personal · Versión 2.0 · Observatorio internacional de medios y coberturas</small></footer>
-    {selectedSource && <div className="modal-backdrop source-backdrop" role="presentation" onMouseDown={e=>e.target===e.currentTarget&&setSelectedSource(null)}><section className="detail-modal source-detail" role="dialog" aria-modal="true" aria-labelledby="source-detail-title"><div className="modal-top"><span className="eyebrow">ARCHIVO DEL MEDIO · TODAS LAS NOTICIAS DISPONIBLES</span><button className="icon-button" onClick={()=>setSelectedSource(null)} aria-label="Cerrar">×</button></div><h2 id="source-detail-title">{selectedSourceProfile?.name}</h2><SourceProfile source={selectedSource}/><div className="source-detail-stats"><strong>{selectedSourceArticles.length}</strong><span>publicaciones que coinciden con los filtros</span><strong>{new Set(allArticles.filter(a=>profileFor(a.source).name===selectedSource).map(a=>a.story.id)).size}</strong><span>acontecimientos cubiertos</span></div><div className="source-detail-filters"><input value={sourceArticleQuery} onChange={e=>setSourceArticleQuery(e.target.value)} placeholder="Buscar en las noticias de este medio…" aria-label="Buscar noticias del medio"/><select value={sourceTopicFilter} onChange={e=>setSourceTopicFilter(e.target.value)} aria-label="Filtrar noticias por tema"><option value="all">Todos los temas</option>{topics.filter(t=>t.id!=='all').map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></div><div className="source-news-list">{selectedSourceArticles.map((article,index)=><article className="source-news-item" key={`${article.link||article.title}-${index}`}><span className="eyebrow">{article.topicLabel || article.story.topicLabel} · {formatDate(article.pubDate)}</span><h3>{article.title}</h3>{article.summary&&<p>{article.summary}</p>}<div className="source-news-actions"><button className="open-story" onClick={()=>{setSelectedArticle(article);setSelectedSource(null)}}>Lectura rápida →</button><button className="open-story" onClick={()=>{setSelectedStory(article.story);setSelectedSource(null)}}>Ver acontecimiento →</button>{article.link&&<a href={article.link} target="_blank" rel="noreferrer">Original ↗</a>}</div></article>)}{!selectedSourceArticles.length&&<div className="state">No hay noticias de este medio que coincidan con los filtros actuales.</div>}</div></section></div>}
+    <footer><strong>PANORAMA</strong><span>Informarse también es conocer quién informa.</span><small>Proyecto personal · Versión 2.2 · Observatorio internacional de medios y coberturas</small></footer>
+    {selectedSource && <div className="modal-backdrop source-backdrop" role="presentation" onMouseDown={e=>e.target===e.currentTarget&&setSelectedSource(null)}><section className="detail-modal source-detail" role="dialog" aria-modal="true" aria-labelledby="source-detail-title"><div className="modal-top"><span className="eyebrow">ARCHIVO DEL MEDIO · TODAS LAS NOTICIAS DISPONIBLES</span><button className="icon-button" onClick={()=>setSelectedSource(null)} aria-label="Cerrar">×</button></div><h2 id="source-detail-title">{selectedSourceProfile?.name}</h2><SourceProfile source={selectedSource}/><div className="source-detail-stats"><strong>{selectedSourceArticles.length}</strong><span>publicaciones que coinciden con los filtros</span><strong>{new Set(allArticles.filter(a=>profileFor(a.source).name===selectedSource).map(a=>a.story.id)).size}</strong><span>acontecimientos cubiertos</span></div><div className="source-detail-filters"><input value={sourceArticleQuery} onChange={e=>setSourceArticleQuery(e.target.value)} placeholder="Buscar en las noticias de este medio…" aria-label="Buscar noticias del medio"/><select value={sourceTopicFilter} onChange={e=>setSourceTopicFilter(e.target.value)} aria-label="Filtrar noticias por tema"><option value="all">Todos los temas</option>{topics.filter(t=>t.id!=='all').map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></div><div className="source-news-list">{selectedSourceArticles.map((article,index)=><article className="source-news-item" key={`${article.link||article.title}-${index}`}><span className="eyebrow">{article.topicLabel || article.story.topicLabel} · {formatDate(article.pubDate)}</span><ArticleTranslation article={article} compact /><div className="source-news-actions"><button className="open-story" onClick={()=>{setSelectedArticle(article);setSelectedSource(null)}}>Lectura rápida →</button><button className="open-story" onClick={()=>{setSelectedStory(article.story);setSelectedSource(null)}}>Ver acontecimiento →</button>{article.link&&<a href={article.link} target="_blank" rel="noreferrer">Original ↗</a>}</div></article>)}{!selectedSourceArticles.length&&<div className="state">No hay noticias de este medio que coincidan con los filtros actuales.</div>}</div></section></div>}
     <StoryDetail story={selectedStory} onClose={()=>setSelectedStory(null)} onOpenSource={name=>{setSelectedStory(null);setSelectedSource(name);setSourceArticleQuery('');setSourceTopicFilter('all')}}/>
     <ArticleReader article={selectedArticle} onClose={()=>setSelectedArticle(null)} onCompare={()=>{const story=selectedArticle?.story;setSelectedArticle(null);if(story)setSelectedStory(story);}}/>
   </div>;

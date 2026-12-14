@@ -1,0 +1,60 @@
+services:
+  cache:
+    build: ./cache
+    container_name: panorama-translation-cache
+    restart: unless-stopped
+    environment:
+      TRANSLATION_CACHE_DB: /cache/translations.sqlite3
+      PANORAMA_TRANSLATION_TOKEN: ${PANORAMA_TRANSLATION_TOKEN:?Set PANORAMA_TRANSLATION_TOKEN in .env}
+    volumes:
+      - translation-cache:/cache
+    ports:
+      - "127.0.0.1:5003:5003"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5003/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  argos:
+    build: ./argos
+    container_name: panorama-argos
+    restart: unless-stopped
+    environment:
+      ARGOS_DEVICE_TYPE: cpu
+      ARGOS_CHUNK_TYPE: MINISBD
+      PANORAMA_TRANSLATION_TOKEN: ${PANORAMA_TRANSLATION_TOKEN:?Set PANORAMA_TRANSLATION_TOKEN in .env}
+    volumes:
+      - argos-models:/argos-data
+    ports:
+      - "127.0.0.1:5001:5001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+
+  m2m100:
+    build: ./m2m100
+    container_name: panorama-m2m100
+    restart: unless-stopped
+    environment:
+      M2M100_MODEL: facebook/m2m100_418M
+      HF_HOME: /models/huggingface
+      PANORAMA_TRANSLATION_TOKEN: ${PANORAMA_TRANSLATION_TOKEN:?Set PANORAMA_TRANSLATION_TOKEN in .env}
+    volumes:
+      - m2m100-models:/models
+    ports:
+      - "127.0.0.1:5002:5002"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5002/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
+
+volumes:
+  translation-cache:
+  argos-models:
+  m2m100-models:
