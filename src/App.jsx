@@ -1,0 +1,251 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { mediaProfiles, profileFor } from './mediaProfiles';
+
+const topics = [
+  { id:'all', label:'Todas las áreas' }, { id:'politics', label:'Política y diplomacia' },
+  { id:'economy', label:'Economía' }, { id:'war', label:'Guerras y conflictos' },
+  { id:'technology', label:'Tecnología' }, { id:'science', label:'Ciencia y espacio' },
+  { id:'climate', label:'Clima y ambiente' }, { id:'energy', label:'Energía' },
+  { id:'health', label:'Salud' }, { id:'society', label:'Sociedad y derechos' },
+  { id:'sports', label:'Deportes' }, { id:'other', label:'Otros temas' }
+];
+const spectrumLabels = { left:'Izquierda / progresista', center:'Centro / liberal', right:'Derecha / conservador', agency:'Agencias', institutional:'Medios públicos / institucionales', state:'Medios estatales', unknown:'Sin clasificar' };
+const spectrumOrder = ['left','center','right','agency','institutional','state','unknown'];
+const formatDate = value => {
+  if (!value) return 'Fecha no disponible';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Fecha no disponible' : date.toLocaleString('es-AR', { dateStyle:'medium', timeStyle:'short' });
+};
+const percent = (n, total) => total ? Math.round(n / total * 100) : 0;
+
+function SpectrumTag({ profile }) {
+  return <span className={`bias ${profile.spectrum}`}>{profile.orientation}</span>;
+}
+function SourceProfile({ source, compact = false }) {
+  const profile = profileFor(source);
+  return <div className="source-profile">
+    <div className="source-profile-head"><div><strong>{profile.name}</strong><small>{profile.country} · {profile.kind}</small></div><SpectrumTag profile={profile}/></div>
+    {!compact && <><p>{profile.note}</p><dl><div><dt>Propiedad / control</dt><dd>{profile.ownership}</dd></div><div><dt>Financiación</dt><dd>{profile.funding}</dd></div><div><dt>Confianza de la ficha</dt><dd>{profile.confidence === 'high' ? 'Alta' : profile.confidence === 'medium' ? 'Media' : profile.confidence === 'low' ? 'Baja / discutida' : 'Sin evaluar'}</dd></div></dl></>}
+  </div>;
+}
+
+const comparisonStopWords = new Set(`the and for with from that this after before over into about says said are was were has have had will would could should their they them its our your you but not all any can may more than then when where while who what why how los las del una uno por para con sobre tras desde entre como que sus unos unas este esta estos estas según ante hacia más muy también luego hoy ayer durante contra mientras desde hasta pero porque donde quien quienes qué cómo cuál cuáles al el la de en y a un una es se su sus le les lo por para no ni ya`.split(/\s+/));
+const lensRules = [
+  { id:'security', label:'Seguridad y dimensión militar', terms:['military','army','troops','missile','attack','weapon','defense','security','war','guerra','militar','ejército','tropas','misil','ataque','armas','defensa','seguridad','ofensiva','bombardeo'] },
+  { id:'humanitarian', label:'Impacto humanitario y social', terms:['civilian','casualties','displaced','refugee','humanitarian','hospital','children','food','aid','civilians','civiles','víctimas','desplazados','refugiados','humanitario','hospital','niños','alimentos','ayuda','población','muertos','heridos'] },
+  { id:'diplomatic', label:'Diplomacia y derecho', terms:['diplomacy','negotiation','talks','agreement','treaty','sanction','united nations','court','law','diplomacia','negociación','diálogo','acuerdo','tratado','sanción','naciones unidas','tribunal','derecho','onu','resolución'] },
+  { id:'economic', label:'Economía y recursos', terms:['economy','economic','market','oil','gas','energy','trade','price','inflation','economía','mercado','petróleo','gas','energía','comercio','precios','inflación','inversión','suministro','exportación'] },
+  { id:'political', label:'Política interna y poder', terms:['president','government','election','parliament','minister','opposition','party','vote','presidente','gobierno','elección','parlamento','ministro','oposición','partido','voto','congreso','administración','gabinete'] }
+];
+function normalizedWords(value='') {
+  return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(word => word.length > 3 && !comparisonStopWords.has(word));
+}
+function analyzeCoverage(story) {
+  const articles = story.articles || [];
+  const bySource = articles.map(article => ({
+    article,
+    profile: profileFor(article.source),
+    words: new Set(normalizedWords(`${article.title || ''} ${article.summary || ''}`)),
+    text: `${article.title || ''} ${article.summary || ''}`.toLowerCase()
+  }));
+  const sourceWords = new Map();
+  bySource.forEach(({article,words}) => {
+    if (!sourceWords.has(article.source)) sourceWords.set(article.source, new Set());
+    words.forEach(word => sourceWords.get(article.source).add(word));
+  });
+  const frequency = new Map();
+  sourceWords.forEach(words => words.forEach(word => frequency.set(word, (frequency.get(word) || 0) + 1)));
+  const sourceCount = sourceWords.size;
+  const sharedTerms = [...frequency].filter(([,count]) => count >= Math.min(2, sourceCount)).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0])).slice(0,12);
+  const uniqueTerms = [...sourceWords].map(([source,words]) => ({
+    source, terms: [...words].filter(word => frequency.get(word) === 1).sort((a,b) => a.localeCompare(b)).slice(0,8)
+  })).filter(item => item.terms.length);
+  const lenses = bySource.map(({article,text}) => ({
+    source: article.source, title: article.title,
+    labels: lensRules.filter(rule => rule.terms.some(term => text.includes(term))).map(rule => rule.label)
+  }));
+  const sourceLenses = new Map();
+  lenses.forEach(item => {
+    if (!sourceLenses.has(item.source)) sourceLenses.set(item.source, new Set());
+    item.labels.forEach(label => sourceLenses.get(item.source).add(label));
+  });
+  const lensCounts = lensRules.map(rule => ({...rule, count:[...sourceLenses.values()].filter(labels => labels.has(rule.label)).length}))
+    .filter(item => item.count).sort((a,b) => b.count-a.count);
+  const timeline = [...articles].filter(item => item.pubDate && !Number.isNaN(new Date(item.pubDate).getTime()))
+    .sort((a,b) => new Date(a.pubDate)-new Date(b.pubDate));
+  const firstDate = timeline[0]?.pubDate;
+  const lastDate = timeline[timeline.length-1]?.pubDate;
+  const countries = [...new Set(articles.map(item => item.country).filter(Boolean))];
+  return { articles, bySource, sharedTerms, uniqueTerms, lenses, lensCounts, sourceCount, timeline, firstDate, lastDate, countries };
+}
+function CoverageAnalysis({story}) {
+  const analysis = analyzeCoverage(story);
+  const multiSource = analysis.sourceCount > 1;
+  return <section className="coverage-analysis">
+    <div className="analysis-kicker">ANÁLISIS COMPARATIVO · BASADO EN LOS TEXTOS RECUPERADOS</div>
+    <h3>Coincidencias y diferencias de cobertura</h3>
+    <p className="analysis-lead">Se comparan titulares y resúmenes RSS disponibles. Los resultados describen esta muestra concreta; no equivalen a un análisis de los artículos completos ni permiten inferir intenciones editoriales.</p>
+    {!multiSource && <div className="analysis-empty">Solo hay una fuente en esta cobertura. Se muestran sus datos, pero no es posible establecer coincidencias o diferencias entre medios.</div>}
+    <div className="analysis-stats"><div><strong>{analysis.sourceCount}</strong><span>Medios distintos</span></div><div><strong>{analysis.sharedTerms.length}</strong><span>Términos compartidos</span></div><div><strong>{analysis.lensCounts.length}</strong><span>Enfoques detectados</span></div></div>
+    <div className="analysis-columns">
+      <div className="analysis-panel"><h4>Temas y términos comunes</h4><p>Palabras presentes en más de una publicación de la muestra.</p>
+        {analysis.sharedTerms.length ? <div className="term-cloud">{analysis.sharedTerms.map(([word,count])=><span key={word}>{word}<b>{count}/{analysis.sourceCount}</b></span>)}</div> : <small className="muted-note">No hay términos comunes suficientes en los textos recuperados.</small>}
+      </div>
+      <div className="analysis-panel"><h4>Dimensiones destacadas</h4><p>Indicadores léxicos orientativos; no son etiquetas ideológicas.</p>
+        {analysis.lensCounts.length ? analysis.lensCounts.map(item=><div className="lens-row" key={item.id}><span>{item.label}</span><div className="lens-track"><i style={{width:`${Math.round(item.count/Math.max(1,analysis.sourceCount)*100)}%`}}/></div><b>{item.count}/{analysis.sourceCount}</b></div>) : <small className="muted-note">No se detectaron indicadores suficientes para estas dimensiones.</small>}
+      </div>
+    </div>
+    <div className="analysis-panel unique-panel"><h4>Vocabulario que aparece en una sola fuente</h4><p>Estos términos son exclusivos dentro de los titulares y resúmenes disponibles. No demuestran que otros medios hayan omitido deliberadamente esa información.</p>
+      {analysis.uniqueTerms.length ? <div className="unique-list">{analysis.uniqueTerms.map(item=><div key={item.source}><strong>{item.source}</strong><span>{item.terms.join(' · ')}</span></div>)}</div> : <small className="muted-note">No se encontraron términos exclusivos relevantes.</small>}
+    </div>
+    <div className="analysis-panel"><h4>Enfoque detectado por publicación</h4><div className="lens-source-list">{analysis.lenses.map((item,index)=><div key={`${item.source}-${index}`}><strong>{item.source}</strong><span>{item.labels.length ? item.labels.join(' · ') : 'Sin indicadores claros en el texto recuperado'}</span></div>)}</div></div>
+    <div className="analysis-panel timeline-panel"><h4>Secuencia temporal de publicaciones</h4>{analysis.timeline.length ? <ol>{analysis.timeline.map((article,index)=><li key={`${article.link}-${index}`}><time>{formatDate(article.pubDate)}</time><strong>{article.source}</strong><span>{article.title}</span></li>)}</ol> : <small className="muted-note">Las fuentes no proporcionaron fechas interpretables.</small>}</div>
+    <p className="analysis-method">Método: normalización de palabras, frecuencia entre fuentes, diccionario de indicadores temáticos y orden cronológico de fechas RSS. Se analizan solo los campos title y summary recuperados. Una palabra compartida no prueba que los medios sostengan la misma interpretación.</p>
+  </section>;
+}
+
+function StoryDetail({ story, onClose }) {
+  if (!story) return null;
+  const profiles = story.articles.map(article => ({ article, profile:profileFor(article.source) }));
+  const unique = [...new Map(profiles.map(x => [x.profile.name, x.profile])).values()];
+  const grouped = spectrumOrder.map(key => ({ key, count:unique.filter(p => p.spectrum === key).length })).filter(x => x.count);
+  return <div className="modal-backdrop" role="presentation" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+    <section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+      <div className="modal-top"><span className="eyebrow">EXPEDIENTE DE COBERTURA · {story.topicLabel}</span><button className="icon-button" onClick={onClose} aria-label="Cerrar">×</button></div>
+      <h2 id="detail-title">{story.title}</h2>
+      <p className="detail-intro">{story.articles.length} artículos recuperados de {unique.length} medios distintos. La selección refleja los resultados disponibles en el feed, no la totalidad de la cobertura mundial.</p>
+      {story.topics?.length > 0 && <div className="detail-topic-list"><strong>Temas detectados</strong>{story.topics.map(item => <span key={item.id}>{item.label}</span>)}</div>}
+      {story.entities?.length > 0 && <div className="detail-topic-list"><strong>Países, territorios y actores identificados</strong>{story.entities.map(item => <span key={item.name}>{item.name} · {item.region}</span>)}</div>}
+      <CoverageAnalysis story={story}/>
+      <div className="detail-metrics"><div><strong>{story.articles.length}</strong><span>Artículos</span></div><div><strong>{unique.length}</strong><span>Medios</span></div><div><strong>{story.groupingConfidence === 'single' ? 'Único' : story.groupingConfidence === 'media' ? 'Media' : 'Baja'}</strong><span>Confianza de agrupación</span></div></div>
+      <h3>Distribución de medios identificados</h3>
+      <div className="detail-spectrum">{grouped.map(item => <div key={item.key}><span>{spectrumLabels[item.key]}</span><strong>{item.count} · {percent(item.count, unique.length)}%</strong><div className="track"><i className={item.key} style={{width:`${percent(item.count, unique.length)}%`}}/></div></div>)}</div>
+      <div className="comparison-heading"><h3>Qué publicó cada fuente</h3><span>Ordenado por fecha</span></div>
+      <div className="detail-articles">{profiles.map(({article, profile}, index) => <article className="detail-article" key={`${article.link}-${index}`}>
+        <div className="detail-article-head"><strong>{profile.name}</strong><span>{article.country || profile.country} · {(article.language || '').toUpperCase()} · {formatDate(article.pubDate)}</span></div>
+        <SpectrumTag profile={profile}/>
+        <p className="article-title">{article.title}</p>
+        {article.summary && <p className="article-summary">{article.summary}</p>}
+        <p className="source-context">{profile.kind} · {profile.note}</p>
+        <a className="read-link" href={article.link} target="_blank" rel="noreferrer">Abrir publicación original ↗</a>
+      </article>)}</div>
+      <p className="method-note">PANORAMA compara las publicaciones disponibles y el contexto de sus fuentes. No determina por sí solo cuál versión es correcta ni infiere intenciones editoriales a partir de un titular.</p>
+    </section>
+  </div>;
+}
+function StoryCard({ story, onOpen }) {
+  const profiles = story.articles.map(a => profileFor(a.source));
+  const unique = [...new Map(profiles.map(p => [p.name, p])).values()];
+  const counts = spectrumOrder.map(key => ({ key, count:unique.filter(p => p.spectrum === key).length })).filter(x => x.count);
+  const confidenceText = story.groupingConfidence === 'single' ? 'Un artículo' : story.groupingConfidence === 'media' ? 'Coincidencia media' : 'Coincidencia baja';
+  return <article className="story-card">
+    <div className="card-meta"><span>{story.topicLabel}</span><span>{formatDate(story.updatedAt)}</span></div>
+    {story.topics?.length > 1 && <div className="story-tags">{story.topics.map(item => <span key={item.id}>{item.label}</span>)}</div>}
+    {story.entities?.length > 0 && <div className="story-context"><span>EN FOCO</span>{story.entities.slice(0,4).map(item => <b key={item.name}>{item.name}</b>)}{story.regions?.length > 0 && <small>{story.regions.slice(0,2).join(' · ')}</small>}</div>}
+    <h3>{story.title}</h3>
+    <div className="story-count">{story.articles.length} {story.articles.length === 1 ? 'artículo' : 'artículos'} · {unique.length} {unique.length === 1 ? 'medio' : 'medios'}</div>
+    <div className="topic-confidence">Clasificación temática automática · confianza {story.topicConfidence === 'alta' ? 'alta' : story.topicConfidence === 'media' ? 'media' : 'baja'}</div>
+    <div className="mini-bar">{counts.map(item => <span key={item.key} className={`bar-${item.key}`} style={{width:`${percent(item.count, unique.length)}%`}} title={`${spectrumLabels[item.key]}: ${item.count}`}/>)}</div>
+    <div className="story-legend">{counts.slice(0,4).map(item => <span key={item.key}>{spectrumLabels[item.key]} <b>{item.count}</b></span>)}</div>
+    <div className="story-preview">{story.articles.slice(0,3).map((article, i) => <div key={`${article.link}-${i}`}><strong>{profileFor(article.source).name}</strong><span>{article.title}</span></div>)}</div>
+    <div className="card-bottom"><span className="confidence">{confidenceText}</span><button className="open-story" onClick={() => onOpen(story)}>Comparar coberturas <span>→</span></button></div>
+  </article>;
+}
+
+export default function App() {
+  const [topic, setTopic] = useState('all');
+  const [query, setQuery] = useState('');
+  const [stories, setStories] = useState([]);
+  const [articlesCount, setArticlesCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [updatedAt, setUpdatedAt] = useState(null);
+  const [view, setView] = useState('coverage');
+  const [selectedStory, setSelectedStory] = useState(null);
+  const [sourceQuery, setSourceQuery] = useState('');
+  const [spectrum, setSpectrum] = useState('all');
+  const [country, setCountry] = useState('all');
+  const [language, setLanguage] = useState('all');
+  const [source, setSource] = useState('all');
+  const [feedStatus, setFeedStatus] = useState([]);
+  const [feedsOk, setFeedsOk] = useState(0);
+  const [feedsTotal, setFeedsTotal] = useState(0);
+
+  async function loadNews() {
+    setLoading(true); setError('');
+    try {
+      const response = await fetch('/api/news');
+      if (!response.ok) throw new Error(`No se pudieron cargar las noticias (${response.status}).`);
+      const data = await response.json();
+      setStories(data.stories || []); setArticlesCount(data.articlesCount || 0);
+      setFeedStatus(data.feedStatus || []); setFeedsOk(data.feedsOk || 0); setFeedsTotal(data.feedsTotal || 0);
+      setUpdatedAt(new Date(data.fetchedAt || Date.now()));
+    } catch (err) { setError(err.message || 'Error al cargar noticias.'); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { loadNews(); }, []);
+
+  const availableCountries = useMemo(() => [...new Set(stories.flatMap(story => story.articles.map(article => article.country).filter(Boolean)))].sort((a,b) => a.localeCompare(b, 'es')), [stories]);
+  const availableSources = useMemo(() => [...new Set(stories.flatMap(story => story.articles.map(article => article.source).filter(Boolean)))].sort((a,b) => a.localeCompare(b, 'es')), [stories]);
+  const filtered = useMemo(() => stories.map(story => {
+    const matchesTopic = topic === 'all' || story.topic === topic || (story.topics || []).some(item => item.id === topic);
+    const matchingArticles = story.articles.filter(article => {
+      const profile = profileFor(article.source);
+      const articleText = `${article.source} ${article.summary || ''} ${article.title}`.toLowerCase();
+      return (spectrum === 'all' || profile.spectrum === spectrum)
+        && (country === 'all' || article.country === country)
+        && (language === 'all' || article.language === language)
+        && (source === 'all' || article.source === source)
+        && (!query || articleText.includes(query.toLowerCase()) || story.title.toLowerCase().includes(query.toLowerCase()));
+    });
+    return matchesTopic && matchingArticles.length ? { ...story, articles: matchingArticles } : null;
+  }).filter(Boolean), [stories, topic, spectrum, country, language, source, query]);
+  const sourceMap = useMemo(() => {
+    const map = new Map();
+    filtered.forEach(story => story.articles.forEach(article => {
+      const profile = profileFor(article.source);
+      if (!map.has(profile.name)) map.set(profile.name, { ...profile, articleCount:0, topics:new Set() });
+      const item = map.get(profile.name); item.articleCount++; item.topics.add(story.topicLabel);
+    }));
+    return [...map.values()].sort((a,b) => b.articleCount - a.articleCount || a.name.localeCompare(b.name));
+  }, [filtered]);
+  const counts = spectrumOrder.map(key => ({ key, count:sourceMap.filter(x => x.spectrum === key).length })).filter(x => x.count);
+  const knownSources = sourceMap.filter(x => x.spectrum !== 'unknown').length;
+  const blindspots = useMemo(() => {
+    return stories.map(story => {
+      const profiles = [...new Map(story.articles.map(a => { const p = profileFor(a.source); return [p.name,p]; })).values()];
+      const known = profiles.filter(p => ['left','center','right'].includes(p.spectrum));
+      const represented = new Set(known.map(p => p.spectrum));
+      const missing = ['left','center','right'].filter(s => !represented.has(s));
+      return { story, knownCount:known.length, represented:represented.size, missing };
+    }).filter(x => x.knownCount >= 3 && x.represented >= 1 && x.missing.length >= 1)
+      .sort((a,b) => b.missing.length - a.missing.length || b.knownCount - a.knownCount).slice(0,8);
+  }, [stories]);
+  const sourceDirectory = useMemo(() => Object.keys(mediaProfiles).map(name => ({name,...mediaProfiles[name]}))
+    .filter(p => `${p.name} ${p.country} ${p.orientation} ${p.kind}`.toLowerCase().includes(sourceQuery.toLowerCase()))
+    .sort((a,b) => a.name.localeCompare(b.name)), [sourceQuery]);
+
+  return <div className="app-shell">
+    <header className="topbar"><a className="brand" href="#top"><span className="brand-mark">P</span><span>PANORAMA<small>EL MUNDO, DESDE DISTINTAS PERSPECTIVAS</small></span></a><div className="top-actions"><span className="live-indicator">AGREGADOR INTERNACIONAL</span><button className="refresh" onClick={loadNews} disabled={loading}>{loading ? 'Actualizando…' : '↻ Actualizar'}</button></div></header>
+    <main id="top">
+      <section className="hero"><div className="hero-copy"><div className="eyebrow">ACTUALIDAD INTERNACIONAL · VERSIÓN 0.7</div><h1>Una noticia.<br/><em>Distintas perspectivas.</em></h1><p>Compará cómo distintos medios informan sobre los mismos acontecimientos. Conocé quién publica, qué tipo de medio es y cuál es su contexto editorial.</p><div className="hero-stats"><span>COBERTURA INTERNACIONAL</span><i></i><span>FUENTES MULTILINGÜES</span><i></i><span>FUENTES IDENTIFICADAS</span></div></div><div className="hero-index"><span>ÍNDICE</span><strong>01—10</strong><small>POLÍTICA<br/>ECONOMÍA<br/>CONFLICTOS<br/>CIENCIA Y MÁS</small></div></section>
+      <nav className="main-nav"><button className={view==='coverage'?'selected':''} onClick={()=>setView('coverage')}>Coberturas <span>01</span></button><button className={view==='blindspots'?'selected':''} onClick={()=>setView('blindspots')}>Cobertura desigual <span>02</span></button><button className={view==='sources'?'selected':''} onClick={()=>setView('sources')}>Directorio de medios <span>03</span></button></nav>
+      {view === 'coverage' && <>
+        <section className="toolbar"><div className="tabs">{topics.map(t=><button key={t.id} className={topic===t.id?'tab active':'tab'} onClick={()=>setTopic(t.id)}>{t.label}</button>)}</div><div className="toolbar-filters"><div className="filter-selects"><select value={spectrum} onChange={e=>setSpectrum(e.target.value)} aria-label="Filtrar por orientación del medio"><option value="all">Todas las orientaciones</option><option value="left">Izquierda / progresista</option><option value="center">Centro / liberal</option><option value="right">Derecha / conservador</option><option value="agency">Agencias</option><option value="institutional">Públicos / institucionales</option><option value="state">Estatales</option><option value="unknown">Sin clasificar</option></select><select value={country} onChange={e=>setCountry(e.target.value)} aria-label="Filtrar por país"><option value="all">Todos los países</option>{availableCountries.map(value=><option key={value} value={value}>{value}</option>)}</select><select value={language} onChange={e=>setLanguage(e.target.value)} aria-label="Filtrar por idioma"><option value="all">Todos los idiomas</option><option value="es">Español</option><option value="en">Inglés</option></select><select value={source} onChange={e=>setSource(e.target.value)} aria-label="Filtrar por medio"><option value="all">Todos los medios</option>{availableSources.map(value=><option key={value} value={value}>{value}</option>)}</select></div><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar acontecimiento, palabra o medio…" aria-label="Buscar acontecimientos"/><button className="reset-filters" onClick={()=>{setTopic('all');setSpectrum('all');setCountry('all');setLanguage('all');setSource('all');setQuery('');}}>Limpiar filtros</button></div></section>
+        <section className="overview"><div className="overview-head"><div><span className="eyebrow">PANORAMA DE FUENTES</span><h2>Quién está cubriendo la actualidad</h2></div><span className="overview-date">{updatedAt ? `Última consulta ${updatedAt.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})} · ${feedsOk}/${feedsTotal} feeds activos` : 'Esperando actualización'}</span></div><div className="overview-stats"><div><strong>{sourceMap.length}</strong><span>Medios detectados</span></div><div><strong>{articlesCount}</strong><span>Artículos recuperados</span></div><div><strong>{knownSources}</strong><span>Con perfil editorial</span></div><div><strong>{filtered.length}</strong><span>Coberturas agrupadas</span></div><div><strong>{feedsOk}/{feedsTotal || '—'}</strong><span>Feeds RSS activos</span></div></div><div className="spectrum-bar">{counts.map(x=><i key={x.key} className={x.key} style={{width:`${percent(x.count,sourceMap.length)}%`}} title={`${spectrumLabels[x.key]}: ${x.count}`}/>)}</div><div className="spectrum-legend">{counts.map(x=><span key={x.key}><i className={x.key}/>{spectrumLabels[x.key]} <b>{x.count}</b></span>)}</div><p className="feed-health">{feedsOk === feedsTotal && feedsTotal > 0 ? `Todos los feeds respondieron (${feedsOk}/${feedsTotal}).` : `Feeds con respuesta: ${feedsOk}/${feedsTotal || '—'}. ${feedStatus.filter(feed => feed.status === 'error').length ? `Con problemas: ${feedStatus.filter(feed => feed.status === 'error').map(feed => feed.feed).join(', ')}.` : ''}`}</p><p className="disclaimer">La distribución cuenta medios únicos por ficha editorial. No mide veracidad, calidad, neutralidad ni representatividad del ecosistema mediático. Agencias, medios estatales y servicios públicos se muestran por separado del eje ideológico. La clasificación temática es automática y puede requerir corrección.</p></section>
+        <section className="feed-section"><div className="feed-heading"><div><span className="eyebrow">COBERTURAS AGRUPADAS</span><h2>Los acontecimientos y sus fuentes</h2></div><span className="feed-count">{filtered.length} coberturas · {filtered.reduce((sum, story) => sum + story.articles.length, 0)} artículos visibles</span></div>
+          {loading && <div className="state">Reuniendo noticias internacionales de distintas fuentes…</div>}{error && <div className="error"><strong>No se pudo actualizar el feed.</strong><p>{error}</p><small>La consulta depende de la disponibilidad de los feeds RSS y de la función de Vercel.</small></div>}
+          {!loading&&!error&&!filtered.length&&<div className="state">No hay coberturas para esta búsqueda. Probá otra categoría o palabra.</div>}
+          <div className="news-grid">{filtered.map(story=><StoryCard key={story.id} story={story} onOpen={setSelectedStory}/>)}</div>
+        </section>
+      </>}
+      {view === 'blindspots' && <section className="directory-section"><div className="section-intro"><span className="eyebrow">LECTURAS AUSENTES O DESIGUALES</span><h2>¿Qué perspectivas no aparecen?</h2><p>Esta vista señala coberturas donde, entre los medios clasificados recuperados, falta representación de una o más posiciones del eje editorial. Es una alerta exploratoria, no una prueba de censura, sesgo ni ausencia real de cobertura.</p></div>
+        <div className="caution-banner"><strong>Cómo interpretar esta sección</strong><span>Solo se muestran acontecimientos con al menos tres medios clasificados en izquierda, centro o derecha. Los resultados dependen de la selección de Google News y del catálogo de perfiles; no representan a todos los medios del mundo.</span></div>
+        {blindspots.length ? <div className="blindspot-list">{blindspots.map(({story,knownCount,missing})=><article className="blindspot-card" key={story.id}><div><span className="eyebrow">{story.topicLabel} · {knownCount} medios clasificados</span><h3>{story.title}</h3><p>En esta muestra no aparecen medios clasificados como: <strong>{missing.map(x=>spectrumLabels[x]).join(', ')}</strong>.</p></div><button className="open-story" onClick={()=>setSelectedStory(story)}>Examinar cobertura →</button></article>)}</div> : <div className="state">Todavía no hay suficientes coberturas con tres o más medios clasificados para generar alertas. Actualizá las noticias o volvé más tarde.</div>}
+      </section>}
+      {view === 'sources' && <section className="directory-section"><div className="section-intro"><span className="eyebrow">CONTEXTO EDITORIAL</span><h2>Directorio de medios</h2><p>Una ficha orientativa para conocer país, tipo de medio, propiedad y financiación. La clasificación ideológica es una referencia general y no debe trasladarse automáticamente a cada artículo.</p></div><div className="directory-toolbar"><input value={sourceQuery} onChange={e=>setSourceQuery(e.target.value)} placeholder="Buscar medio, país o categoría…" aria-label="Buscar en directorio"/><span>{sourceDirectory.length} fichas de referencia</span></div><div className="source-grid">{sourceDirectory.map(profile=><article className="directory-card" key={profile.name}><SourceProfile source={profile.name}/></article>)}</div></section>}
+    </main>
+    <footer><strong>PANORAMA</strong><span>Informarse también es conocer quién informa.</span><small>Proyecto personal · Versión 0.7 · Comparador internacional de coberturas</small></footer>
+    <StoryDetail story={selectedStory} onClose={()=>setSelectedStory(null)}/>
+  </div>;
+}
