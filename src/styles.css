@@ -110,3 +110,24 @@
 .plurality-indicator{display:inline-flex;align-items:center;gap:6px;margin:7px 0 2px;padding:6px 9px;border:1px solid #d9e5df;background:#f3f8f5;color:#315d49;font-size:10px;font-weight:650;letter-spacing:.01em}
 .geo-country:focus{outline:none;stroke:#8c6335;stroke-width:2;filter:drop-shadow(0 0 2px rgba(40,55,70,.35))}
 .overview-stats{grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}
+
+/* PANORAMA 1.1 · Directorio ordenable y comparador de acontecimientos */
+.directory-sort{display:flex;align-items:center;gap:8px;font-size:10px;color:#778393;white-space:nowrap}
+.directory-sort select{padding:10px 12px;border:1px solid #d4dbe2;background:#fff;border-radius:2px;font:inherit;font-size:11px;color:#536174}
+.directory-toolbar{gap:12px;flex-wrap:wrap}
+.spectrum-dot{display:inline-block;flex:0 0 10px;width:10px;height:10px;min-width:10px;min-height:10px;aspect-ratio:1/1;border-radius:50%;border:1px solid rgba(20,32,48,.16);vertical-align:middle;box-sizing:border-box}
+.spectrum-dot.institutional{background:#758b78}
+.spectrum-dot.state{background:#806f91;border:2px solid #5f4d70;box-shadow:0 0 0 2px #e9e3ed}
+.comparison-summary{display:flex;align-items:center;gap:13px;padding:16px 18px;margin:20px 0;background:#fff;border:1px solid #e1e5e9;flex-wrap:wrap}
+.comparison-summary strong{font:30px Georgia,serif;color:#1a2a3d}
+.comparison-summary span{font-size:12px;color:#536174;font-weight:700}
+.comparison-summary small{width:100%;font-size:10px;color:#8993a0;line-height:1.5}
+.comparison-event-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.comparison-event-card{display:flex;flex-direction:column;gap:10px;background:#fff;border:1px solid #e1e5e9;padding:19px;min-width:0}
+.comparison-event-card h3{font:500 20px/1.35 'Playfair Display',Georgia,serif;margin:2px 0;color:#263447}
+.comparison-event-count{font-size:10px;color:#718091}
+.comparison-event-sources{display:flex;gap:6px;flex-wrap:wrap}
+.comparison-event-sources span{padding:5px 7px;background:#f1f3f5;border:1px solid #e5e8eb;color:#596779;font-size:9px}
+.comparison-event-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:8px;border-top:1px solid #edf0f2}
+.comparison-event-foot small{font-size:9px;color:#929ba5}
+@media(max-width:700px){.directory-sort{width:100%;justify-content:space-between}.directory-sort select{flex:1}.comparison-event-grid{grid-template-columns:1fr}.comparison-event-foot{align-items:flex-start;flex-direction:column}.comparison-event-foot .open-story{width:100%}}
