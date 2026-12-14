@@ -77,4 +77,4 @@ No requiere claves de IA, Groq ni Supabase.
 1. Traducción al español de titulares y resúmenes, conservando el original.
 2. Ampliar y auditar los feeds por región.
 3. Corrección manual de temas, entidades y agrupaciones.
-4. Historial de acontecimientos y listas de seguimiento."# panorama" 
+4. Historial de acontecimientos y listas de seguimiento.

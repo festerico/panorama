@@ -113,6 +113,25 @@ function articleSimilarity(a, b) {
   const entityBoost = sharedEntities ? Math.min(0.16, sharedEntities * 0.05) : 0;
   return Math.min(1, titleScore * 0.72 + summaryScore * 0.28 + entityBoost);
 }
+// Devuelve la distancia temporal entre dos publicaciones en horas.
+// Si falta una fecha o no puede interpretarse, evita agrupar por tiempo.
+function hoursApart(a, b) {
+  const timeA = a ? new Date(a).getTime() : NaN;
+  const timeB = b ? new Date(b).getTime() : NaN;
+  if (!Number.isFinite(timeA) || !Number.isFinite(timeB)) return Infinity;
+  return Math.abs(timeA - timeB) / 3_600_000;
+}
+
+// Identificador estable y reproducible para cada acontecimiento.
+function stableId(value = '') {
+  let hash = 2166136261;
+  for (let i = 0; i < String(value).length; i++) {
+    hash ^= String(value).charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
 function sharesTopic(a, b) {
   const left = new Set((a.topics || [{id:a.topic}]).map(x => x.id));
   return (b.topics || [{id:b.topic}]).some(x => left.has(x.id));
@@ -213,6 +232,10 @@ export default async function handler(req, res) {
       methodology: 'RSS directos de medios + Google News RSS complementario. Clasificación multietiqueta heurística; detección geográfica mediante diccionario explícito; agrupación ponderada por similitud de titulares, resúmenes, entidades y ventana temporal de 72 horas. Los resultados requieren revisión humana.'
     });
   } catch (error) {
-    return res.status(502).json({ error: 'No fue posible consultar las fuentes de noticias.' });
+    console.error('[PANORAMA /api/news] Error al procesar las noticias:', error);
+    return res.status(502).json({
+      error: 'No fue posible procesar las noticias. Intenta nuevamente en unos minutos.',
+      detail: process.env.NODE_ENV === 'development' ? (error?.message || String(error)) : undefined
+    });
   }
 }
