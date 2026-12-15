@@ -14,13 +14,28 @@ async function analyze(mode, items) {
   return data;
 }
 
-// Toma noticias recientes de todos los medios por turnos, para que ninguno acapare el cupo.
-function sample(articles, max = 100) {
-  const by = {};
-  [...articles].sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0)).forEach(a => (by[a.source] ||= []).push(a));
-  const out = [];
-  for (let i = 0; i < 6; i++) for (const list of Object.values(by)) if (list[i] && out.length < max) out.push(list[i]);
-  return out;
+const isLocal = a => (a.country || profileFor(a.source).country) === 'Argentina';
+const sides = [['left', 'Izq.', '#c0504d'], ['center', 'Centro', '#8e7cc3'], ['right', 'Der.', '#3d78b8'], ['public', 'Público', '#4e9a6b'], ['unknown', 'Sin clasificar', '#999']];
+
+// Cupos separados para que lo argentino no quede tapado por el volumen internacional.
+function sample(articles) {
+  const take = (list, max) => {
+    const by = {};
+    [...list].sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0)).forEach(a => (by[a.source] ||= []).push(a));
+    const out = [];
+    for (let i = 0; i < 12; i++) for (const l of Object.values(by)) if (l[i] && out.length < max) out.push(l[i]);
+    return out;
+  };
+  return [...take(articles.filter(isLocal), 45), ...take(articles.filter(a => !isLocal(a)), 55)];
+}
+
+function Bar({ articles }) {
+  const media = [...new Map(articles.map(a => [a.source, profileFor(a.source)])).values()];
+  const parts = sides.map(([k, label, color]) => ({ label, color, n: media.filter(p => (p.spectrum || 'unknown') === k).length })).filter(x => x.n);
+  return <>
+    <div className="cross-bar" aria-hidden="true">{parts.map(p => <i key={p.label} style={{ flex: p.n, background: p.color }} />)}</div>
+    <small>{media.length} medios · {parts.map(p => `${p.label} ${p.n}`).join(' · ')}</small>
+  </>;
 }
 
 export function Framing({ articles }) {
@@ -49,7 +64,8 @@ export function Framing({ articles }) {
   </div>;
 }
 
-export function CrossView({ articles, onOpen }) {
+export function CrossView({ articles, loading, error, onOpen }) {
+  const [tab, setTab] = useState('all');
   const [groups, setGroups] = useState(null);
   const [status, setStatus] = useState('Buscando coincidencias entre medios…');
 
@@ -67,11 +83,15 @@ export function CrossView({ articles, onOpen }) {
     return () => { alive = false; };
   }, [articles]);
 
+  const shown = groups?.filter(g => tab === 'all' || (tab === 'ar' ? g.articles.filter(isLocal).length * 2 >= g.articles.length : g.articles.some(a => !isLocal(a))));
   return <section className="cross-view">
     <h2>Un hecho, distintas perspectivas</h2>
-    {status && <p role="status">{status}</p>}
-    {groups?.map((g, i) => <article key={g.title + i} className="cross-story">
-      <button type="button" onClick={() => onOpen({ title: g.title, articles: g.articles, topicLabel: 'Cobertura comparada' })}>{g.title} <small>{g.articles.length} notas</small></button>
+    <div className="cross-tabs">{[['all', 'Todo'], ['ar', 'Argentina'], ['int', 'Internacional']].map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</div>
+    {(error || loading || status) && <p role="status">{error || (loading ? 'Reuniendo noticias…' : status)}</p>}
+    {groups?.length > 0 && !shown.length && <p>No hay hechos comparables en esta pestaña.</p>}
+    {shown?.map((g, i) => <article key={g.title + i} className="cross-story">
+      <button type="button" onClick={() => onOpen({ title: g.title, articles: g.articles, topicLabel: 'Cobertura comparada' })}>{g.title}</button>
+      <Bar articles={g.articles} />
     </article>)}
   </section>;
 }
