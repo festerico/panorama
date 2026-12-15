@@ -9,7 +9,11 @@ async function groq(path, key, body) {
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body), signal: AbortSignal.timeout(25000)
   });
-  if (!r.ok) throw Object.assign(new Error(r.status === 429 ? 'Se alcanzó el límite de Groq. Probá en un minuto.' : `Groq respondió ${r.status}.`), { status: r.status });
+  if (!r.ok) {
+    const info = (await r.json().catch(() => ({}))).error || {};
+    const msg = r.status === 429 ? 'Se alcanzó el límite de Groq. Probá en un minuto.' : `Groq respondió ${r.status}: ${String(info.message || 'sin detalle').slice(0, 300)}`;
+    throw Object.assign(new Error(msg), { status: r.status });
+  }
   return r.json();
 }
 
@@ -25,6 +29,17 @@ const clip = (v, n) => String(v || '').slice(0, n);
 const norm = v => String(v || '').toLowerCase().replace(/[“”"'‘’«»]/g, '').replace(/\s+/g, ' ').trim();
 
 export default async function handler(req, res) {
+  if (req.method === 'GET') {
+    // Diagnóstico: abrir /api/analyze en el navegador.
+    const info = { claveConfigurada: Boolean(process.env.GROQ_API_KEY), modeloFijado: process.env.GROQ_MODEL || null };
+    try {
+      if (!info.claveConfigurada) throw new Error('Falta GROQ_API_KEY.');
+      info.modelo = await pickModel(process.env.GROQ_API_KEY);
+      await groq('/chat/completions', process.env.GROQ_API_KEY, { model: info.modelo, messages: [{ role: 'user', content: 'Respondé: ok' }] });
+      info.resultado = 'ok';
+    } catch (error) { info.resultado = error.message; }
+    return res.status(200).json(info);
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido.' });
   const key = process.env.GROQ_API_KEY;
   if (!key) return res.status(503).json({ error: 'Falta configurar GROQ_API_KEY en Vercel.' });
@@ -33,9 +48,16 @@ export default async function handler(req, res) {
   try {
     const model = await pickModel(key);
     const ask = async (system, user) => {
-      const out = await groq('/chat/completions', key, { model, temperature: 0.1, response_format: { type: 'json_object' },
-        messages: [{ role: 'system', content: system }, { role: 'user', content: user }] });
-      return JSON.parse(out.choices[0].message.content);
+      const body = { model, temperature: 0.1, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
+      let out;
+      try { out = await groq('/chat/completions', key, { ...body, response_format: { type: 'json_object' } }); }
+      catch (e) {
+        if (e.status !== 400) throw e;
+        out = await groq('/chat/completions', key, body); // algunos modelos rechazan o fallan el modo JSON
+      }
+      const text = out.choices[0].message.content.replace(/<think>[\s\S]*?<\/think>/g, '');
+      try { return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); }
+      catch { throw new Error(`El modelo ${model} no devolvió una respuesta legible.`); }
     };
     if (mode === 'group') {
       const list = items.slice(0, 100);
@@ -57,6 +79,7 @@ export default async function handler(req, res) {
     });
     return res.status(200).json({ model, common: out.common, texts });
   } catch (error) {
+    console.error('analyze', mode, items.length, error.name, error.message);
     return res.status(error.status === 429 ? 429 : 502).json({ error: error.message });
   }
 }

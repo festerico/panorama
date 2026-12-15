@@ -17,6 +17,17 @@ async function analyze(mode, items) {
 const isLocal = a => (a.country || profileFor(a.source).country) === 'Argentina';
 const sides = [['left', 'Izq.', '#c0504d'], ['center', 'Centro', '#8e7cc3'], ['right', 'Der.', '#3d78b8'], ['public', 'Público', '#4e9a6b'], ['unknown', 'Sin clasificar', '#999']];
 
+const TOPICS = [['politics','Política'],['war','Guerras'],['geopolitics','Geopolítica'],['economy','Economía'],['technology','Tecnología'],['science','Ciencia'],['climate','Clima'],['energy','Energía'],['health','Salud'],['society','Sociedad'],['sports','Deportes']];
+const FAV_KEY = 'panorama:favoritos';
+const loadFavs = () => {
+  try { const v = JSON.parse(localStorage.getItem(FAV_KEY)); if (Array.isArray(v)) return v; } catch {}
+  return ['politics', 'war', 'geopolitics', 'economy', 'technology'];
+};
+const topicsOf = a => (a.topics?.length ? a.topics.map(t => t.id) : [a.topic]);
+// Tema del grupo: el favorito presente en más notas (al menos la mitad).
+const groupTopic = (g, favs) => favs.map(id => [id, g.articles.filter(a => topicsOf(a).includes(id)).length])
+  .filter(([, n]) => n * 2 >= g.articles.length).sort((a, b) => b[1] - a[1])[0]?.[0];
+
 // Cupos separados para que lo argentino no quede tapado por el volumen internacional.
 function sample(articles) {
   const take = (list, max) => {
@@ -66,32 +77,50 @@ export function Framing({ articles }) {
 
 export function CrossView({ articles, loading, error, onOpen }) {
   const [tab, setTab] = useState('all');
+  const [favs, setFavs] = useState(loadFavs);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(favs);
+  const [onlyFavs, setOnlyFavs] = useState(true);
+  const save = () => { setFavs(draft); setEditing(false); try { localStorage.setItem(FAV_KEY, JSON.stringify(draft)); } catch {} };
   const [groups, setGroups] = useState(null);
   const [status, setStatus] = useState('Buscando coincidencias entre medios…');
 
   useEffect(() => {
     if (!articles.length) return;
     let alive = true;
-    const list = sample(articles);
+    const preferred = articles.filter(a => topicsOf(a).some(id => favs.includes(id)));
+    const list = sample(preferred.length >= 30 ? preferred : articles);
+    setGroups(null); setStatus('Buscando coincidencias entre medios…');
     analyze('group', list).then(data => {
       if (!alive) return;
       const found = data.groups.map(g => ({ title: g.title, articles: g.ids.map(i => list[i]) }))
         .filter(g => new Set(g.articles.map(a => a.source)).size > 1)
-        .sort((a, b) => b.articles.length - a.articles.length).slice(0, 15);
+        .sort((a, b) => b.articles.length - a.articles.length).slice(0, 30);
       setGroups(found); setStatus(found.length ? '' : 'No se encontraron hechos cubiertos por más de un medio.');
     }).catch(e => alive && setStatus(e.message));
     return () => { alive = false; };
-  }, [articles]);
+  }, [articles, favs.join()]);
 
   const shown = groups?.filter(g => tab === 'all' || (tab === 'ar' ? g.articles.filter(isLocal).length * 2 >= g.articles.length : g.articles.some(a => !isLocal(a))));
+  const card = (g, i) => <article key={g.title + i} className="cross-story">
+    <button type="button" onClick={() => onOpen({ title: g.title, articles: g.articles, topicLabel: 'Cobertura comparada' })}>{g.title}</button>
+    <Bar articles={g.articles} />
+  </article>;
+  const chip = (label, active, onClick) => <button key={label} type="button" aria-pressed={active} onClick={onClick}>{label}</button>;
   return <section className="cross-view">
     <h2>Un hecho, distintas perspectivas</h2>
-    <div className="cross-tabs">{[['all', 'Todo'], ['ar', 'Argentina'], ['int', 'Internacional']].map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</div>
+    <div className="cross-tabs">
+      {chip('Mis temas', onlyFavs, () => setOnlyFavs(true))}
+      {chip('Todos los temas', !onlyFavs, () => setOnlyFavs(false))}
+      {chip('Elegir temas', editing, () => { setDraft(favs); setEditing(!editing); })}
+    </div>
+    {editing && <div className="cross-tabs">{TOPICS.map(([id, label]) => chip(label, draft.includes(id), () => setDraft(draft.includes(id) ? draft.filter(x => x !== id) : [...draft, id])))}{chip('Guardar', false, save)}</div>}
+    <div className="cross-tabs">{[['all', 'Todo'], ['ar', 'Argentina'], ['int', 'Internacional']].map(([id, label]) => chip(label, tab === id, () => setTab(id)))}</div>
     {(error || loading || status) && <p role="status">{error || (loading ? 'Reuniendo noticias…' : status)}</p>}
-    {groups?.length > 0 && !shown.length && <p>No hay hechos comparables en esta pestaña.</p>}
-    {shown?.map((g, i) => <article key={g.title + i} className="cross-story">
-      <button type="button" onClick={() => onOpen({ title: g.title, articles: g.articles, topicLabel: 'Cobertura comparada' })}>{g.title}</button>
-      <Bar articles={g.articles} />
-    </article>)}
+    {shown && !onlyFavs && shown.map(card)}
+    {shown && onlyFavs && TOPICS.filter(([id]) => favs.includes(id)).map(([id, label]) => {
+      const list = shown.filter(g => groupTopic(g, favs) === id);
+      return <section key={id}><h3>{label}</h3>{list.length ? list.map(card) : <p><small>Sin hechos comparables por ahora.</small></p>}</section>;
+    })}
   </section>;
 }
