@@ -440,7 +440,7 @@ export default function App() {
   return <div className="app-shell">
     <header className="masthead">
       <div className="masthead-line"><span>{new Date().toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span><button onClick={() => { try { Object.keys(localStorage).filter(k => k.startsWith('pan3:last:')).forEach(k => localStorage.removeItem(k)); } catch {} loadNews(); }} disabled={loading}>{loading ? 'Actualizando…' : '↻ Actualizar'}</button></div>
-      <a href="#top">Panorama</a>
+      <a href="#top" aria-label="Panorama"><span className="mark" aria-hidden="true">P</span><span aria-hidden="true">anorama</span></a>
       <p>Un mismo hecho, distintas miradas</p>
     </header>
     <main id="top">

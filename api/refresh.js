@@ -1,0 +1,44 @@
+// Reúne las noticias, las agrupa con Groq y guarda el resultado. Lo dispara la app cuando lo guardado está viejo.
+import newsHandler from './news.js';
+import { pickModel, askJson, GROUP_SYSTEM, groupUser, readGroups, pickConnected, redis, storageConfigured } from './_shared.js';
+
+const MIN_MS = 20 * 60 * 1000;
+const fields = ({ title, summary, link, source, country, language, pubDate, topics, topic }) => ({ title, summary: String(summary || '').slice(0, 400), link, source, country, language, pubDate, topics, topic });
+
+async function fetchArticles() {
+  let data;
+  const fake = { setHeader() {}, status() { return this; }, json(d) { data = d; return this; } };
+  await newsHandler({ method: 'GET' }, fake);
+  const seen = new Set();
+  return (data?.stories || []).flatMap(s => s.articles).filter(a => a.link && !seen.has(a.link) && seen.add(a.link));
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido.' });
+  const key = process.env.GROQ_API_KEY;
+  if (!key || !storageConfigured()) return res.status(503).json({ error: 'Falta GROQ_API_KEY o el almacenamiento.' });
+  try {
+    const current = JSON.parse((await redis('GET', 'panorama:grupos')) || 'null');
+    if (current && Date.now() - current.at < MIN_MS) return res.status(200).json({ skipped: true, at: current.at });
+    // Candado para que dos dispositivos no consuman Groq a la vez.
+    if (!(await redis('SET', 'panorama:candado', '1', 'NX', 'EX', '120'))) return res.status(200).json({ skipped: true, busy: true });
+    const articles = await fetchArticles();
+    const model = await pickModel(key);
+    const groups = [];
+    // Un solo conjunto: los medios argentinos y los extranjeros cubren hechos en común.
+    const list = pickConnected(articles, 90);
+    if (list.length >= 2) {
+      const out = await askJson(model, key, GROUP_SYSTEM, groupUser(list));
+      for (const g of readGroups(out, list)) groups.push({ title: g.title, topic: g.topic, articles: g.ids.map(i => fields(list[i])) });
+    }
+    const found = groups.filter(g => new Set(g.articles.map(a => a.source)).size > 1)
+      .sort((a, b) => b.articles.length - a.articles.length).slice(0, 40);
+    const state = { at: Date.now(), model, groups: found };
+    await redis('SET', 'panorama:grupos', JSON.stringify(state), 'EX', 172800);
+    return res.status(200).json({ ok: true, groups: found.length });
+  } catch (error) {
+    console.error('refresh', error.message);
+    return res.status(502).json({ error: error.message });
+  }
+}

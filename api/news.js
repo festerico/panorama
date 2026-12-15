@@ -289,3 +289,5 @@ export default async function handler(req, res) {
     });
   }
 }
+
+export { classifyTopic, detectEntities, directFeeds };

@@ -1,13 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { pickConnected } from '../api/_shared.js';
 import { profileFor } from './mediaProfiles';
 
 const spectrumName = { left: 'Izquierda / centroizquierda', center: 'Centro', right: 'Derecha / centroderecha', public: 'Público', unknown: 'Sin clasificar' };
 
 async function analyze(mode, items) {
-  const key = `pan3:${mode}:${items.map(a => a.link || a.title).join('|')}`;
+  const key = `pan4:${mode}:${items.map(a => a.link || a.title).join('|')}`;
   try { const saved = JSON.parse(localStorage.getItem(key)); if (saved && Date.now() - saved.at < 864e5) return saved.data; } catch {}
   const r = await fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode, items: items.map(({ title, summary }) => ({ title, summary })) }) });
+    body: JSON.stringify({ mode, items: items.map(({ title, summary, link }) => ({ title, summary, link })) }) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || 'No se pudo analizar.');
   try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); }
@@ -28,28 +29,6 @@ const topicsOf = a => (a.topics?.length ? a.topics.map(t => t.id) : [a.topic]);
 // Tema del grupo: el favorito presente en más notas (al menos la mitad).
 const groupTopic = (g, favs) => favs.map(id => [id, g.articles.filter(a => topicsOf(a).includes(id)).length])
   .filter(([, n]) => n * 2 >= g.articles.length).sort((a, b) => b[1] - a[1])[0]?.[0];
-
-// Sin un nombre propio, cifra o entidad en común con otro medio, un titular casi no puede agruparse: no se envía.
-const hooks = a => new Set([...(a.entities || []).map(e => e.name), ...(a.title.match(/\p{Lu}[\p{L}]{3,}|\p{Lu}{2,}|\d{2,}/gu) || [])]
-  .map(w => w.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().slice(0, 5)));
-function candidates(articles) {
-  const seen = new Map();
-  const all = articles.map(a => [a, hooks(a)]);
-  all.forEach(([a, h]) => h.forEach(w => (seen.get(w) || seen.set(w, new Set()).get(w)).add(a.source)));
-  return all.filter(([, h]) => [...h].some(w => seen.get(w).size > 1)).map(([a]) => a);
-}
-
-// Cupos separados para que lo argentino no quede tapado por el volumen internacional.
-function sample(articles) {
-  const take = (list, max) => {
-    const by = {};
-    [...list].sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0)).forEach(a => (by[a.source] ||= []).push(a));
-    const out = [];
-    for (let i = 0; i < 12; i++) for (const l of Object.values(by)) if (l[i] && out.length < max) out.push(l[i]);
-    return out;
-  };
-  return [...take(articles.filter(isLocal), 30), ...take(articles.filter(a => !isLocal(a)), 40)];
-}
 
 function Bar({ articles }) {
   const media = [...new Map(articles.map(a => [a.source, profileFor(a.source)])).values()];
@@ -85,7 +64,7 @@ export function Framing({ articles }) {
         {have.map(n => <blockquote key={n}><strong>{names[n]}:</strong> “{c.support[n]}”</blockquote>)}
       </details></li>;
     })}</ul>
-    <p><small>Tocá un dato para ver las citas. Un medio atenuado significa que no se encontró el dato en su titular o resumen, no que lo haya omitido en la nota.</small></p>
+    <p><small>Tocá un dato para ver las citas. Un medio atenuado significa que no se encontró el dato en el texto leído de esa nota.</small></p>
     <h3>Cómo lo presenta cada uno</h3>
     <div className="cross-grid">{list.map((a, n) => {
       const p = profileFor(a.source), t = frame.texts?.[n];
@@ -94,10 +73,11 @@ export function Framing({ articles }) {
         <header><strong>{p.name}</strong><em style={{ borderColor: color }}>{spectrumName[p.spectrum] || p.orientation}</em></header>
         <a href={a.link} target="_blank" rel="noreferrer">{t?.title || a.title} ↗</a>
         {t?.title && t.title !== a.title && <small className="cross-original">{a.title}</small>}
+        <small className="cross-depth">{t?.full ? 'Basado en la nota completa' : 'Solo titular y resumen'}</small>
         {t?.focus && <details><summary>Encuadre</summary><dl><dt>Destaca</dt><dd>{t.focus}</dd><dt>Cómo nombra</dt><dd>{t.terms}</dd></dl></details>}
       </article>;
     })}</div>
-    <p><small>El encuadre es una interpretación automática, sin verificar.</small></p>
+    <p><small>Los datos con cita están verificados contra el texto leído; el encuadre es una interpretación automática. Si una nota está bloqueada o es paga, se usa solo su resumen.</small></p>
   </div>;
 }
 
@@ -111,8 +91,12 @@ export function CrossView({ articles, loading, error, onOpen }) {
   const [groups, setGroups] = useState(null);
   const [status, setStatus] = useState('Buscando coincidencias entre medios…');
 
+  // La agrupación se arma una vez por sesión y tema: el refresco de noticias en segundo plano no la reinicia.
+  const articlesRef = useRef(articles);
+  articlesRef.current = articles;
+  const ready = articles.length > 0;
   useEffect(() => {
-    if (!articles.length) return;
+    if (!ready) return;
     const lastKey = 'pan3:last:' + favs.join();
     let last;
     try { last = JSON.parse(localStorage.getItem(lastKey)); } catch {}
@@ -120,24 +104,35 @@ export function CrossView({ articles, loading, error, onOpen }) {
     // Una agrupación de menos de 30 minutos se reutiliza sin volver a consultar a Groq.
     if (last && Date.now() - last.at < 18e5) return;
     let alive = true;
-    const preferred = articles.filter(a => topicsOf(a).some(id => favs.includes(id)));
-    // Cada tema favorito aporta titulares, para que política y guerra no ocupen todo el cupo.
-    const pool = candidates(articles);
-    const queues = favs.map(id => sample(pool.filter(a => topicsOf(a).includes(id))));
-    const picked = new Set();
-    for (let i = 0; i < 70; i++) for (const q of queues) if (q[i] && picked.size < 70) picked.add(q[i]);
-    const list = picked.size >= 20 ? [...picked] : sample(pool);
-    if (!last) { setGroups(null); setStatus('Buscando coincidencias entre medios…'); }
+    const local = () => {
+    const list = pickConnected(articlesRef.current, 90);
+    if (list.length < 2) { setStatus('No hay coincidencias entre medios en las noticias actuales.'); return; }
+    if (!last) setStatus('Buscando coincidencias entre medios…');
     analyze('group', list).then(data => {
       if (!alive) return;
       const found = data.groups.map(g => ({ title: g.title, topic: g.topic, articles: g.ids.map(i => list[i]) }))
         .filter(g => new Set(g.articles.map(a => a.source)).size > 1)
-        .sort((a, b) => b.articles.length - a.articles.length).slice(0, 30);
+        .sort((a, b) => b.articles.length - a.articles.length).slice(0, 40);
       try { localStorage.setItem(lastKey, JSON.stringify({ at: Date.now(), found })); } catch {}
       setGroups(found); setStatus(found.length ? '' : 'No se encontraron hechos cubiertos por más de un medio.');
     }).catch(e => alive && setStatus(e.message));
+    };
+    const fromServer = async () => {
+      const read = async () => (await fetch('/api/state')).json();
+      let state = await read();
+      if (state.unavailable) return false;
+      if (alive && state.groups) { setGroups(state.groups); setStatus(''); }
+      if (!state.groups || Date.now() - state.at > 18e5) {
+        if (alive && !state.groups) setStatus('Preparando la primera agrupación…');
+        const r = await fetch('/api/refresh', { method: 'POST' });
+        if (r.ok) { state = await read(); if (alive && state.groups) { setGroups(state.groups); setStatus(state.groups.length ? '' : 'No se encontraron hechos cubiertos por más de un medio.'); } }
+        else if (!state.groups) return false;
+      }
+      return true;
+    };
+    fromServer().then(ok => { if (!ok && alive) local(); }).catch(() => alive && local());
     return () => { alive = false; };
-  }, [articles, favs.join()]);
+  }, [ready, favs.join()]);
 
   const shown = groups?.filter(g => tab === 'all' || (tab === 'ar' ? g.articles.filter(isLocal).length * 2 >= g.articles.length : g.articles.some(a => !isLocal(a))));
   const card = (g, i) => <article key={g.title + i} className="cross-story">
