@@ -61,15 +61,17 @@ export function Framing({ articles }) {
   }, [id]);
   if (frame?.id !== id) return <p role="status">Analizando encuadres…</p>;
   return <div className="cross-view">
-    {frame.error ? <p>{frame.error}</p> : <p><strong>En común:</strong> {frame.common}</p>}
+    {frame.error ? <p>{frame.error}</p> : <div className="cross-common"><span>Lo que comparten</span><p>{frame.common}</p></div>}
     <div className="cross-grid">{list.map((a, n) => {
       const p = profileFor(a.source), t = frame.texts?.[n];
-      return <div key={a.link || n} className="cross-card">
-        <strong>{p.name}</strong> <small>{spectrumName[p.spectrum] || p.orientation}</small>
-        <p><a href={a.link} target="_blank" rel="noreferrer">{a.title}</a></p>
-        {t && <dl><dt>Destaca</dt><dd>{t.focus}</dd><dt>Cómo nombra</dt><dd>{t.terms}</dd><dt>Voces</dt><dd>{t.voices}</dd><dt>No incluye</dt><dd>{t.absent}</dd></dl>}
+      const color = (sides.find(x => x[0] === p.spectrum) || sides[4])[2];
+      return <article key={a.link || n} className="cross-card" style={{ borderTopColor: color }}>
+        <header><strong>{p.name}</strong><em style={{ borderColor: color }}>{spectrumName[p.spectrum] || p.orientation}</em></header>
+        <a href={a.link} target="_blank" rel="noreferrer">{t?.title || a.title} ↗</a>
+        {t?.title && t.title !== a.title && <small className="cross-original">{a.title}</small>}
+        {t && <dl>{[['Destaca', t.focus], ['Cómo nombra', t.terms], ['A quién cita', t.voices], ['No incluye', t.absent]].map(([k, v]) => v && <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl>}
         {t?.quote && <blockquote>“{t.quote}”</blockquote>}
-      </div>;
+      </article>;
     })}</div>
     <p><small>Análisis automático sobre titular y resumen, no sobre la nota completa.</small></p>
   </div>;
