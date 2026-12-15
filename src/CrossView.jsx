@@ -4,7 +4,7 @@ import { profileFor } from './mediaProfiles';
 const spectrumName = { left: 'Izquierda / centroizquierda', center: 'Centro', right: 'Derecha / centroderecha', public: 'Público', unknown: 'Sin clasificar' };
 
 async function analyze(mode, items) {
-  const key = `pan2:${mode}:${items.map(a => a.link || a.title).join('|')}`;
+  const key = `pan3:${mode}:${items.map(a => a.link || a.title).join('|')}`;
   try { const saved = JSON.parse(localStorage.getItem(key)); if (saved && Date.now() - saved.at < 864e5) return saved.data; } catch {}
   const r = await fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mode, items: items.map(({ title, summary }) => ({ title, summary })) }) });
@@ -115,11 +115,16 @@ export function CrossView({ articles, loading, error, onOpen }) {
     if (!articles.length) return;
     let alive = true;
     const preferred = articles.filter(a => topicsOf(a).some(id => favs.includes(id)));
-    const list = sample(candidates(preferred.length >= 30 ? preferred : articles));
+    // Cada tema favorito aporta titulares, para que política y guerra no ocupen todo el cupo.
+    const pool = candidates(articles);
+    const queues = favs.map(id => sample(pool.filter(a => topicsOf(a).includes(id))));
+    const picked = new Set();
+    for (let i = 0; i < 70; i++) for (const q of queues) if (q[i] && picked.size < 70) picked.add(q[i]);
+    const list = picked.size >= 20 ? [...picked] : sample(pool);
     setGroups(null); setStatus('Buscando coincidencias entre medios…');
     analyze('group', list).then(data => {
       if (!alive) return;
-      const found = data.groups.map(g => ({ title: g.title, articles: g.ids.map(i => list[i]) }))
+      const found = data.groups.map(g => ({ title: g.title, topic: g.topic, articles: g.ids.map(i => list[i]) }))
         .filter(g => new Set(g.articles.map(a => a.source)).size > 1)
         .sort((a, b) => b.articles.length - a.articles.length).slice(0, 30);
       setGroups(found); setStatus(found.length ? '' : 'No se encontraron hechos cubiertos por más de un medio.');
@@ -143,10 +148,17 @@ export function CrossView({ articles, loading, error, onOpen }) {
     <div className="cross-tabs">{[['all', 'Todo'], ['ar', 'Argentina'], ['int', 'Internacional']].map(([id, label]) => chip(label, tab === id, () => setTab(id)))}</div></div>
     {editing && <div className="cross-tabs">{TOPICS.map(([id, label]) => chip(label, draft.includes(id), () => setDraft(draft.includes(id) ? draft.filter(x => x !== id) : [...draft, id])))}{chip('Guardar', false, save)}</div>}
     {(error || loading || status) && <p role="status">{error || (loading ? 'Reuniendo noticias…' : status)}</p>}
-    {shown && !onlyFavs && <div className="cross-list">{shown.map(card)}</div>}
+    {shown?.length > 0 && <div className="cross-lead">{card(shown[0], 0)}</div>}
+    {shown && !onlyFavs && <div className="cross-list">{shown.slice(1).map((g, i) => card(g, i + 1))}</div>}
     {shown && onlyFavs && TOPICS.filter(([id]) => favs.includes(id)).map(([id, label]) => {
-      const list = shown.filter(g => groupTopic(g, favs) === id);
-      return <section key={id}><h3 className="cross-section">{label}</h3>{list.length ? <div className="cross-list">{list.map(card)}</div> : <p><small>Sin hechos comparables por ahora.</small></p>}</section>;
+      const list = shown.slice(1).filter(g => (favs.includes(g.topic) ? g.topic : groupTopic(g, favs)) === id);
+      // Sin comparación posible: se muestran las notas sueltas más recientes del tema.
+      const used = new Set(shown.flatMap(g => g.articles));
+      const loose = list.length ? [] : articles.filter(a => !used.has(a) && topicsOf(a).includes(id) && (tab === 'all' || (tab === 'ar') === isLocal(a)))
+        .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0)).slice(0, 4);
+      return <section key={id}><h3 className="cross-section">{label}</h3>{list.length ? <div className="cross-list">{list.map(card)}</div> : loose.length ? <><p><small>Sin comparación por ahora. Notas recientes de un solo medio:</small></p>
+        <div className="cross-list">{loose.map(a => <article key={a.link || a.title} className="cross-story"><a href={a.link} target="_blank" rel="noreferrer">{a.title} ↗</a><p className="cross-media">{profileFor(a.source).name}</p></article>)}</div></>
+        : <p><small>Los feeds no trajeron notas de este tema.</small></p>}</section>;
     })}
   </section>;
 }

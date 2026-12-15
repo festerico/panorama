@@ -158,21 +158,10 @@ function StoryDetail({ story, onClose, onOpenSource }) {
   const grouped = spectrumOrder.map(key => ({ key, count:unique.filter(p => p.spectrum === key).length })).filter(x => x.count);
   return <div className="modal-backdrop" role="presentation" onMouseDown={e => e.target === e.currentTarget && onClose()}>
     <section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title">
-      <div className="modal-top"><span className="eyebrow">EXPEDIENTE DE COBERTURA · {story.topicLabel}</span><button className="icon-button" onClick={onClose} aria-label="Cerrar">×</button></div>
+      <div className="modal-top"><span className="eyebrow">{story.topicLabel}</span><button className="icon-button" onClick={onClose} aria-label="Cerrar">×</button></div>
       {story.articles[0] ? <ArticleTranslation article={story.articles[0]} titleId="detail-title" /> : <h2 id="detail-title">{story.title}</h2>}
-      <p className="detail-intro">{story.articles.length} artículos recuperados de {unique.length} medios distintos y {story.countryCount ?? new Set(story.articles.map(a=>a.country).filter(Boolean)).size} países de origen. La selección refleja los resultados disponibles en el feed, no la totalidad de la cobertura mundial.</p>
+      <p className="detail-intro">{story.articles.length} notas de {unique.length} {unique.length===1?'medio':'medios'}</p>
       {unique.length > 1 ? <Framing articles={story.articles}/> : <PerspectiveMatrix story={story} onOpenSource={onOpenSource}/>}
-      <h3>Distribución de medios identificados</h3>
-      <div className="detail-spectrum">{grouped.map(item => <div key={item.key}><span>{spectrumLabels[item.key]}</span><strong>{item.count} · {percent(item.count, unique.length)}%</strong><div className="track"><i className={item.key} style={{width:`${percent(item.count, unique.length)}%`}}/></div></div>)}</div>
-      <div className="comparison-heading"><h3>Ficha editorial de las fuentes</h3><span>Contexto de cada publicación</span></div>
-      <div className="detail-articles">{unique.map(profile => <article className="detail-article" key={profile.name}>
-        <div className="detail-article-head"><strong>{profile.name}</strong><span>{profile.country} · {profile.kind}</span></div>
-        <SpectrumTag profile={profile}/>
-        <p className="source-context">{profile.note}</p>
-        <p className="source-context"><strong>Propiedad / control:</strong> {profile.ownership}</p>
-        <p className="source-context"><strong>Financiación:</strong> {profile.funding}</p>
-      </article>)}</div>
-      <p className="method-note">PANORAMA compara las publicaciones disponibles y el contexto de sus fuentes. No determina por sí solo cuál versión es correcta ni infiere intenciones editoriales a partir de un titular.</p>
     </section>
   </div>;
 }

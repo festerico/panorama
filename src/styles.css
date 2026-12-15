@@ -240,8 +240,10 @@
 .app-shell .cross-story{border:0;border-bottom:1px solid var(--rule);padding:18px 0}
 .app-shell .cross-story>button{font-family:var(--serif);font-size:21px;font-weight:600;line-height:1.28;padding:0;margin:0}
 .cross-story>button:hover{color:var(--accent)}
-.cross-list>.cross-story:first-child{grid-column:1/-1}
-.cross-list>.cross-story:first-child>button{font-size:clamp(26px,4vw,40px)}
+.cross-lead{text-align:center;border-bottom:1px solid var(--ink)}
+.cross-lead .cross-story{border:0}
+.app-shell .cross-lead .cross-story>button{text-align:center;font-size:clamp(28px,4.5vw,46px);line-height:1.15}
+.cross-lead .cross-bar{margin-left:auto;margin-right:auto}
 .cross-media{font-size:13px;color:var(--muted);margin:8px 0 2px}
 .cross-story small{color:var(--muted);font-size:11px}
 .cross-story .cross-bar{height:3px;max-width:180px}
@@ -249,3 +251,22 @@
 .app-shell .cross-card{border-radius:2px;background:#fff;box-shadow:none}
 .app-shell .cross-card>a{font-family:var(--serif)}
 .app-shell .article-card{border-radius:2px;box-shadow:none;border-color:var(--rule)}
+
+/* Detalle y todas las notas */
+.app-shell .detail-modal .modal-top{border-bottom:1px solid var(--ink);text-transform:uppercase;letter-spacing:.16em;color:var(--accent)}
+.app-shell .detail-modal h2{font-size:clamp(26px,4vw,40px);line-height:1.15}
+.app-shell .detail-intro{color:var(--muted);font-size:13px;border-bottom:1px solid var(--rule);padding-bottom:12px}
+.app-shell .toolbar,.app-shell .feed-section{background:none;border-radius:0;box-shadow:none;max-width:1180px;margin-left:auto;margin-right:auto;padding-left:20px;padding-right:20px}
+.app-shell .toolbar .tab{background:none;border:1px solid var(--rule);border-radius:2px;color:var(--ink);box-shadow:none}
+.app-shell .toolbar .tab.active{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.app-shell .toolbar input,.app-shell .toolbar select{background:#fff;border:1px solid var(--rule);border-radius:2px}
+.app-shell .article-feed{gap:0 28px}
+.app-shell .article-card{background:none;border:0;border-top:1px solid var(--ink);border-radius:0;padding:16px 0}
+.app-shell .article-card h3{font-size:20px;line-height:1.3}
+.app-shell :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:640px){
+.masthead{padding:8px 12px 10px}.masthead p{display:none}
+.app-shell .cross-tabs{flex-wrap:nowrap;overflow-x:auto;max-width:100%}.app-shell .cross-tabs button{white-space:nowrap}
+.cross-toolbar{display:block}
+}
+.cross-story>a{color:inherit;text-decoration:none;font-family:var(--serif);font-size:18px;line-height:1.3}
