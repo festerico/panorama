@@ -441,7 +441,11 @@ export default function App() {
   }, [allArticles]);
 
   return <div className="app-shell">
-    <header className="topbar"><a className="brand" href="#top"><span className="brand-mark">P</span><span>PANORAMA<small>EL MUNDO, DESDE DISTINTAS PERSPECTIVAS</small></span></a><div className="top-actions"><span className="live-indicator">AGREGADOR INTERNACIONAL</span><button className="refresh" onClick={loadNews} disabled={loading}>{loading ? 'Actualizando…' : '↻ Actualizar'}</button></div></header>
+    <header className="masthead">
+      <div className="masthead-line"><span>{new Date().toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span><button onClick={loadNews} disabled={loading}>{loading ? 'Actualizando…' : '↻ Actualizar'}</button></div>
+      <a href="#top">Panorama</a>
+      <p>Un mismo hecho, distintas miradas</p>
+    </header>
     <main id="top">
       <nav className="main-nav">{[['coverage','Portada'],['geopolitics','Mapa'],['all','Todas las notas'],['sources','Medios']].map(([id,label])=><button key={id} className={view===id?'selected':''} onClick={()=>setView(id)}>{label}</button>)}</nav>
       {view === 'coverage' && <CrossView articles={allArticles} loading={loading} error={error} onOpen={setSelectedStory}/>}

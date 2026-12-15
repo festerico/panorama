@@ -4,13 +4,14 @@ import { profileFor } from './mediaProfiles';
 const spectrumName = { left: 'Izquierda / centroizquierda', center: 'Centro', right: 'Derecha / centroderecha', public: 'Público', unknown: 'Sin clasificar' };
 
 async function analyze(mode, items) {
-  const key = `pan:${mode}:${items.map(a => a.link || a.title).join('|')}`;
-  try { const saved = sessionStorage.getItem(key); if (saved) return JSON.parse(saved); } catch {}
+  const key = `pan2:${mode}:${items.map(a => a.link || a.title).join('|')}`;
+  try { const saved = JSON.parse(localStorage.getItem(key)); if (saved && Date.now() - saved.at < 864e5) return saved.data; } catch {}
   const r = await fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mode, items: items.map(({ title, summary }) => ({ title, summary })) }) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || 'No se pudo analizar.');
-  try { sessionStorage.setItem(key, JSON.stringify(data)); } catch {}
+  try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); }
+  catch { try { Object.keys(localStorage).filter(k => k.startsWith('pan2:')).forEach(k => localStorage.removeItem(k)); } catch {} }
   return data;
 }
 
@@ -27,6 +28,16 @@ const topicsOf = a => (a.topics?.length ? a.topics.map(t => t.id) : [a.topic]);
 // Tema del grupo: el favorito presente en más notas (al menos la mitad).
 const groupTopic = (g, favs) => favs.map(id => [id, g.articles.filter(a => topicsOf(a).includes(id)).length])
   .filter(([, n]) => n * 2 >= g.articles.length).sort((a, b) => b[1] - a[1])[0]?.[0];
+
+// Sin un nombre propio, cifra o entidad en común con otro medio, un titular casi no puede agruparse: no se envía.
+const hooks = a => new Set([...(a.entities || []).map(e => e.name), ...(a.title.match(/\p{Lu}[\p{L}]{3,}|\p{Lu}{2,}|\d{2,}/gu) || [])]
+  .map(w => w.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().slice(0, 5)));
+function candidates(articles) {
+  const seen = new Map();
+  const all = articles.map(a => [a, hooks(a)]);
+  all.forEach(([a, h]) => h.forEach(w => (seen.get(w) || seen.set(w, new Set()).get(w)).add(a.source)));
+  return all.filter(([, h]) => [...h].some(w => seen.get(w).size > 1)).map(([a]) => a);
+}
 
 // Cupos separados para que lo argentino no quede tapado por el volumen internacional.
 function sample(articles) {
@@ -51,6 +62,7 @@ function Bar({ articles }) {
 
 export function Framing({ articles }) {
   const [frame, setFrame] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const list = articles.slice(0, 8);
   const id = list.map(a => a.link || a.title).join('|');
   useEffect(() => {
@@ -58,10 +70,23 @@ export function Framing({ articles }) {
     setFrame(null);
     analyze('frame', list).then(d => alive && setFrame({ id, ...d })).catch(e => alive && setFrame({ id, error: e.message }));
     return () => { alive = false; };
-  }, [id]);
-  if (frame?.id !== id) return <p role="status">Analizando encuadres…</p>;
+  }, [id, attempt]);
+  if (frame?.id !== id) return <p role="status" className="cross-loading">Analizando encuadres…</p>;
+  if (frame.error) return <p>{frame.error} <button type="button" onClick={() => setAttempt(attempt + 1)}>Reintentar</button></p>;
+  const names = list.map(a => profileFor(a.source).name);
+  const claims = [...(frame.claims || [])].sort((a, b) => Object.keys(b.support).length - Object.keys(a.support).length);
   return <div className="cross-view">
-    {frame.error ? <p>{frame.error}</p> : <div className="cross-common"><span>Lo que comparten</span><p>{frame.common}</p></div>}
+    <h3>Quién informa qué</h3>
+    {!claims.length && <p>No se pudo verificar ningún dato con citas.</p>}
+    <ul className="cross-claims">{claims.map((c, k) => {
+      const have = Object.keys(c.support).map(Number);
+      return <li key={k}><details><summary>{c.claim}
+        <span>{have.length === list.length ? <b>Todos</b> : names.map((name, n) => <b key={n} className={have.includes(n) ? '' : 'off'}>{name}</b>)}</span></summary>
+        {have.map(n => <blockquote key={n}><strong>{names[n]}:</strong> “{c.support[n]}”</blockquote>)}
+      </details></li>;
+    })}</ul>
+    <p><small>Tocá un dato para ver las citas. Un medio atenuado significa que no se encontró el dato en su titular o resumen, no que lo haya omitido en la nota.</small></p>
+    <h3>Cómo lo presenta cada uno</h3>
     <div className="cross-grid">{list.map((a, n) => {
       const p = profileFor(a.source), t = frame.texts?.[n];
       const color = (sides.find(x => x[0] === p.spectrum) || sides[4])[2];
@@ -69,11 +94,10 @@ export function Framing({ articles }) {
         <header><strong>{p.name}</strong><em style={{ borderColor: color }}>{spectrumName[p.spectrum] || p.orientation}</em></header>
         <a href={a.link} target="_blank" rel="noreferrer">{t?.title || a.title} ↗</a>
         {t?.title && t.title !== a.title && <small className="cross-original">{a.title}</small>}
-        {t && <dl>{[['Destaca', t.focus], ['Cómo nombra', t.terms], ['A quién cita', t.voices], ['No incluye', t.absent]].map(([k, v]) => v && <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl>}
-        {t?.quote && <blockquote>“{t.quote}”</blockquote>}
+        {t?.focus && <details><summary>Encuadre</summary><dl><dt>Destaca</dt><dd>{t.focus}</dd><dt>Cómo nombra</dt><dd>{t.terms}</dd></dl></details>}
       </article>;
     })}</div>
-    <p><small>Análisis automático sobre titular y resumen, no sobre la nota completa.</small></p>
+    <p><small>El encuadre es una interpretación automática, sin verificar.</small></p>
   </div>;
 }
 
@@ -91,7 +115,7 @@ export function CrossView({ articles, loading, error, onOpen }) {
     if (!articles.length) return;
     let alive = true;
     const preferred = articles.filter(a => topicsOf(a).some(id => favs.includes(id)));
-    const list = sample(preferred.length >= 30 ? preferred : articles);
+    const list = sample(candidates(preferred.length >= 30 ? preferred : articles));
     setGroups(null); setStatus('Buscando coincidencias entre medios…');
     analyze('group', list).then(data => {
       if (!alive) return;
@@ -106,23 +130,23 @@ export function CrossView({ articles, loading, error, onOpen }) {
   const shown = groups?.filter(g => tab === 'all' || (tab === 'ar' ? g.articles.filter(isLocal).length * 2 >= g.articles.length : g.articles.some(a => !isLocal(a))));
   const card = (g, i) => <article key={g.title + i} className="cross-story">
     <button type="button" onClick={() => onOpen({ title: g.title, articles: g.articles, topicLabel: 'Cobertura comparada' })}>{g.title}</button>
+    <p className="cross-media">{[...new Set(g.articles.map(a => profileFor(a.source).name))].join(' · ')}</p>
     <Bar articles={g.articles} />
   </article>;
   const chip = (label, active, onClick) => <button key={label} type="button" aria-pressed={active} onClick={onClick}>{label}</button>;
   return <section className="cross-view">
-    <h2>Un hecho, distintas perspectivas</h2>
-    <div className="cross-tabs">
+    <div className="cross-toolbar"><div className="cross-tabs">
       {chip('Mis temas', onlyFavs, () => setOnlyFavs(true))}
       {chip('Todos los temas', !onlyFavs, () => setOnlyFavs(false))}
       {chip('Elegir temas', editing, () => { setDraft(favs); setEditing(!editing); })}
     </div>
+    <div className="cross-tabs">{[['all', 'Todo'], ['ar', 'Argentina'], ['int', 'Internacional']].map(([id, label]) => chip(label, tab === id, () => setTab(id)))}</div></div>
     {editing && <div className="cross-tabs">{TOPICS.map(([id, label]) => chip(label, draft.includes(id), () => setDraft(draft.includes(id) ? draft.filter(x => x !== id) : [...draft, id])))}{chip('Guardar', false, save)}</div>}
-    <div className="cross-tabs">{[['all', 'Todo'], ['ar', 'Argentina'], ['int', 'Internacional']].map(([id, label]) => chip(label, tab === id, () => setTab(id)))}</div>
     {(error || loading || status) && <p role="status">{error || (loading ? 'Reuniendo noticias…' : status)}</p>}
-    {shown && !onlyFavs && shown.map(card)}
+    {shown && !onlyFavs && <div className="cross-list">{shown.map(card)}</div>}
     {shown && onlyFavs && TOPICS.filter(([id]) => favs.includes(id)).map(([id, label]) => {
       const list = shown.filter(g => groupTopic(g, favs) === id);
-      return <section key={id}><h3>{label}</h3>{list.length ? list.map(card) : <p><small>Sin hechos comparables por ahora.</small></p>}</section>;
+      return <section key={id}><h3 className="cross-section">{label}</h3>{list.length ? <div className="cross-list">{list.map(card)}</div> : <p><small>Sin hechos comparables por ahora.</small></p>}</section>;
     })}
   </section>;
 }
