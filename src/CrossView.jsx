@@ -37,7 +37,7 @@ function sample(articles) {
     for (let i = 0; i < 12; i++) for (const l of Object.values(by)) if (l[i] && out.length < max) out.push(l[i]);
     return out;
   };
-  return [...take(articles.filter(isLocal), 45), ...take(articles.filter(a => !isLocal(a)), 55)];
+  return [...take(articles.filter(isLocal), 30), ...take(articles.filter(a => !isLocal(a)), 40)];
 }
 
 function Bar({ articles }) {
