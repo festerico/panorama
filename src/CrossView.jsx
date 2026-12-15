@@ -113,6 +113,12 @@ export function CrossView({ articles, loading, error, onOpen }) {
 
   useEffect(() => {
     if (!articles.length) return;
+    const lastKey = 'pan3:last:' + favs.join();
+    let last;
+    try { last = JSON.parse(localStorage.getItem(lastKey)); } catch {}
+    if (last) { setGroups(last.found); setStatus(''); }
+    // Una agrupación de menos de 30 minutos se reutiliza sin volver a consultar a Groq.
+    if (last && Date.now() - last.at < 18e5) return;
     let alive = true;
     const preferred = articles.filter(a => topicsOf(a).some(id => favs.includes(id)));
     // Cada tema favorito aporta titulares, para que política y guerra no ocupen todo el cupo.
@@ -121,12 +127,13 @@ export function CrossView({ articles, loading, error, onOpen }) {
     const picked = new Set();
     for (let i = 0; i < 70; i++) for (const q of queues) if (q[i] && picked.size < 70) picked.add(q[i]);
     const list = picked.size >= 20 ? [...picked] : sample(pool);
-    setGroups(null); setStatus('Buscando coincidencias entre medios…');
+    if (!last) { setGroups(null); setStatus('Buscando coincidencias entre medios…'); }
     analyze('group', list).then(data => {
       if (!alive) return;
       const found = data.groups.map(g => ({ title: g.title, topic: g.topic, articles: g.ids.map(i => list[i]) }))
         .filter(g => new Set(g.articles.map(a => a.source)).size > 1)
         .sort((a, b) => b.articles.length - a.articles.length).slice(0, 30);
+      try { localStorage.setItem(lastKey, JSON.stringify({ at: Date.now(), found })); } catch {}
       setGroups(found); setStatus(found.length ? '' : 'No se encontraron hechos cubiertos por más de un medio.');
     }).catch(e => alive && setStatus(e.message));
     return () => { alive = false; };
@@ -153,8 +160,8 @@ export function CrossView({ articles, loading, error, onOpen }) {
     {shown && onlyFavs && TOPICS.filter(([id]) => favs.includes(id)).map(([id, label]) => {
       const list = shown.slice(1).filter(g => (favs.includes(g.topic) ? g.topic : groupTopic(g, favs)) === id);
       // Sin comparación posible: se muestran las notas sueltas más recientes del tema.
-      const used = new Set(shown.flatMap(g => g.articles));
-      const loose = list.length ? [] : articles.filter(a => !used.has(a) && topicsOf(a).includes(id) && (tab === 'all' || (tab === 'ar') === isLocal(a)))
+      const used = new Set(shown.flatMap(g => g.articles.map(a => a.link || a.title)));
+      const loose = list.length ? [] : articles.filter(a => !used.has(a.link || a.title) && topicsOf(a).includes(id) && (tab === 'all' || (tab === 'ar') === isLocal(a)))
         .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0)).slice(0, 4);
       return <section key={id}><h3 className="cross-section">{label}</h3>{list.length ? <div className="cross-list">{list.map(card)}</div> : loose.length ? <><p><small>Sin comparación por ahora. Notas recientes de un solo medio:</small></p>
         <div className="cross-list">{loose.map(a => <article key={a.link || a.title} className="cross-story"><a href={a.link} target="_blank" rel="noreferrer">{a.title} ↗</a><p className="cross-media">{profileFor(a.source).name}</p></article>)}</div></>

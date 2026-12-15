@@ -1,7 +1,7 @@
 import Parser from 'rss-parser';
 
 const parser = new Parser({
-  timeout: 9000,
+  timeout: 6000,
   headers: { 'User-Agent': 'PANORAMA/1.0 (+https://panorama.app; personal news research)' },
   customFields: { item: [['source', 'sourceMeta'], ['media:content', 'mediaContent']] }
 });
@@ -26,6 +26,15 @@ const directFeeds = [
   { source: 'Infobae', country: 'Argentina', language: 'es', url: 'https://www.infobae.com/arc/outboundfeeds/rss/' },
   { source: 'Perfil', country: 'Argentina', language: 'es', url: 'https://www.perfil.com/feed' },
   { source: 'Ámbito', country: 'Argentina', language: 'es', url: 'https://www.ambito.com/rss/pages/home.xml' },
+  { source: 'Foreign Policy', country: 'Estados Unidos', language: 'en', url: 'https://foreignpolicy.com/feed/' },
+  { source: 'Foreign Affairs', country: 'Estados Unidos', language: 'en', url: 'https://www.foreignaffairs.com/rss.xml' },
+  { source: 'War on the Rocks', country: 'Estados Unidos', language: 'en', url: 'https://warontherocks.com/feed/' },
+  { source: 'Wall Street Journal', country: 'Estados Unidos', language: 'en', url: 'https://feeds.content.dowjones.io/public/rss/RSSWorldNews' },
+  { source: 'Fox Business', country: 'Estados Unidos', language: 'en', url: 'https://moxie.foxbusiness.com/google-publisher/latest.xml' },
+  { source: 'Fox News', country: 'Estados Unidos', language: 'en', url: 'https://moxie.foxnews.com/google-publisher/world.xml' },
+  { source: 'Ars Technica', country: 'Estados Unidos', language: 'en', url: 'https://feeds.arstechnica.com/arstechnica/index' },
+  { source: 'The Verge', country: 'Estados Unidos', language: 'en', url: 'https://www.theverge.com/rss/index.xml' },
+  { source: 'Wired', country: 'Estados Unidos', language: 'en', url: 'https://www.wired.com/feed/rss' },
   // Ampliación regional y lingüística. Cada feed se prueba en cada ciclo de
   // actualización; solo se cuenta como activo si responde y entrega artículos.
   { source: 'NPR', country: 'Estados Unidos', language: 'en', url: 'https://feeds.npr.org/1004/rss.xml' },
@@ -245,7 +254,7 @@ async function readDirectFeed(feed) {
 
 
 export default async function handler(req, res) {
-  res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=900');
+  res.setHeader('Cache-Control', 's-maxage=600, stale-while-revalidate=3600');
   if (req.method !== 'GET') return res.status(405).json({ error: 'Método no permitido' });
   try {
     const checkedAt = new Date().toISOString();

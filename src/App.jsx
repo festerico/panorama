@@ -348,13 +348,21 @@ export default function App() {
       const response = await fetch('/api/news');
       if (!response.ok) throw new Error(`No se pudieron cargar las noticias (${response.status}).`);
       const data = await response.json();
-      setStories(data.stories || []); setArticlesCount(data.articlesCount || 0);
-      setFeedStatus(data.feedStatus || []); setFeedsOk(data.feedsOk || 0); setFeedsTotal(data.feedsTotal || 0); setSourceCountriesCount(data.sourceCountriesCount || 0);
-      setUpdatedAt(new Date(data.fetchedAt || Date.now()));
+      apply(data);
+      try { localStorage.setItem('panorama:noticias', JSON.stringify(data)); } catch {}
     } catch (err) { setError(err.message || 'Error al cargar noticias.'); }
     finally { setLoading(false); }
   }
-  useEffect(() => { loadNews(); }, []);
+  function apply(data) {
+      setStories(data.stories || []); setArticlesCount(data.articlesCount || 0);
+      setFeedStatus(data.feedStatus || []); setFeedsOk(data.feedsOk || 0); setFeedsTotal(data.feedsTotal || 0); setSourceCountriesCount(data.sourceCountriesCount || 0);
+      setUpdatedAt(new Date(data.fetchedAt || Date.now()));
+  }
+  // Primero lo último guardado; después se actualiza por detrás.
+  useEffect(() => {
+    try { const saved = JSON.parse(localStorage.getItem('panorama:noticias')); if (saved) apply(saved); } catch {}
+    loadNews();
+  }, []);
 
   const availableCountries = useMemo(() => [...new Set(stories.flatMap(story => story.articles.map(article => article.country).filter(Boolean)))].sort((a,b) => a.localeCompare(b, 'es')), [stories]);
   const availableSources = useMemo(() => [...new Set(stories.flatMap(story => story.articles.map(article => article.source).filter(Boolean)))].sort((a,b) => a.localeCompare(b, 'es')), [stories]);
@@ -431,7 +439,7 @@ export default function App() {
 
   return <div className="app-shell">
     <header className="masthead">
-      <div className="masthead-line"><span>{new Date().toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span><button onClick={loadNews} disabled={loading}>{loading ? 'Actualizando…' : '↻ Actualizar'}</button></div>
+      <div className="masthead-line"><span>{new Date().toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span><button onClick={() => { try { Object.keys(localStorage).filter(k => k.startsWith('pan3:last:')).forEach(k => localStorage.removeItem(k)); } catch {} loadNews(); }} disabled={loading}>{loading ? 'Actualizando…' : '↻ Actualizar'}</button></div>
       <a href="#top">Panorama</a>
       <p>Un mismo hecho, distintas miradas</p>
     </header>
