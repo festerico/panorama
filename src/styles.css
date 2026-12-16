@@ -207,7 +207,7 @@
 
 /* Identidad: la P de Panorama, enmarcada en oro */
 :root{--gold:#c9a227}
-.masthead>a .mark{display:inline-block;border:.07em solid var(--gold);padding:.02em .14em .06em;margin-right:.05em;line-height:1;font-weight:900;background:var(--ink);color:#d9b44a;border-radius:2px;transform:translateY(-.03em)}
+.masthead>a .mark{display:inline-block;padding:.02em .15em .06em;margin-right:.05em;line-height:1;font-weight:900;background:var(--gold);color:var(--ink);border-radius:.12em;transform:translateY(-.03em)}
 .masthead-line button{color:var(--accent)}
 
 /* Panel de detalle ancho con columna analítica */
@@ -268,3 +268,10 @@
 .cross-read-actions button,.cross-read-actions a{border:1px solid var(--ink);border-radius:2px;background:none;color:var(--ink);padding:6px 12px;font:inherit;font-size:11px;text-transform:uppercase;letter-spacing:.08em;text-decoration:none;cursor:pointer}
 .cross-read-actions button{background:var(--ink);color:var(--paper)}
 @media (max-width:640px){.cross-read li{flex-wrap:wrap}.cross-read-actions{flex-direction:row;width:100%;padding-left:22px}}
+
+/* Fechas y buscador */
+.cross-time{margin:2px 0 4px;font-size:12px;color:var(--muted)}.cross-time.stale{color:var(--accent)}
+.cross-search{display:flex;gap:8px;margin:0 0 14px}.cross-search input{flex:1;min-width:0}
+.cross-search button,.cross-terms button{border:1px solid var(--ink);border-radius:2px;background:none;color:var(--ink);padding:6px 14px;font:inherit;font-size:11px;text-transform:uppercase;letter-spacing:.08em;cursor:pointer}
+.cross-terms{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:4px 0 12px}.cross-terms button:hover,.cross-search button:hover{background:var(--ink);color:var(--paper)}
+.cross-read-body small time{white-space:nowrap}

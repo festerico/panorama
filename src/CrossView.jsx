@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { coverageStats } from './coverage.js';
+import { timeAgo, timeSpan, fullDate } from './time.js';
+import { loadKeywords, saveKeywords, expandTerm, matchArticles, matchGroup } from './keywords.js';
 import { pickConnected } from '../api/_shared.js';
 import { profileFor } from './mediaProfiles';
 
@@ -91,7 +93,7 @@ function ReadList({ list, onRead }) {
       const p = profileFor(a.source);
       return <li key={a.link || a.title}>
         <span className="cross-read-dot" style={{ background: colorOf(p.spectrum) }} aria-hidden="true" />
-        <div className="cross-read-body"><strong>{p.name}</strong> <small>{spectrumName[p.spectrum] || p.orientation}</small>
+        <div className="cross-read-body"><strong>{p.name}</strong> <small>{spectrumName[p.spectrum] || p.orientation}{a.pubDate && <> · <time dateTime={a.pubDate} title={fullDate(a.pubDate)}>{timeAgo(a.pubDate)}</time></>}</small>
           <a href={a.link} target="_blank" rel="noreferrer">{a.title}</a></div>
         <div className="cross-read-actions">
           {onRead && <button type="button" onClick={() => onRead(a)}>Lectura rápida</button>}
@@ -158,6 +160,19 @@ export function CrossView({ articles, loading, error, onOpen }) {
   const [draft, setDraft] = useState(favs);
   const [onlyFavs, setOnlyFavs] = useState(true);
   const save = () => { setFavs(draft); setEditing(false); try { localStorage.setItem(FAV_KEY, JSON.stringify(draft)); } catch {} };
+  const [keywords, setKeywords] = useState(loadKeywords);
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState(null); // { label, terms } de la búsqueda activa
+  const persistKeywords = list => { setKeywords(list); saveKeywords(list); };
+  const runSearch = async e => {
+    e.preventDefault();
+    const label = query.trim();
+    if (label.length < 2) return;
+    setSearch({ label, terms: [label] });
+    const terms = await expandTerm(label);
+    setSearch(cur => (cur?.label === label ? { label, terms } : cur));
+  };
+  const saveSearch = () => { if (search && !keywords.some(k => k.label === search.label)) persistKeywords([...keywords, search]); };
   const [groups, setGroups] = useState(null);
   const [status, setStatus] = useState('Buscando coincidencias entre medios…');
 
@@ -204,33 +219,93 @@ export function CrossView({ articles, loading, error, onOpen }) {
     return () => { alive = false; };
   }, [ready, favs.join()]);
 
+  const fitTab = a => tab === 'all' || (tab === 'ar') === isLocal(a);
   const shown = groups?.filter(g => tab === 'all' || (tab === 'ar' ? g.articles.filter(isLocal).length * 2 >= g.articles.length : g.articles.some(a => !isLocal(a))));
   const card = (g, i) => <article key={g.title + i} className="cross-story">
     <button type="button" onClick={() => onOpen({ title: g.title, articles: g.articles, topicLabel: 'Cobertura comparada' })}>{g.title}</button>
     <p className="cross-media">{[...new Set(g.articles.map(a => profileFor(a.source).name))].join(' · ')}</p>
+    <GroupTime articles={g.articles} />
     <Bar articles={g.articles} />
   </article>;
   const chip = (label, active, onClick) => <button key={label} type="button" aria-pressed={active} onClick={onClick}>{label}</button>;
+  const block = (k, extra) => <KeywordBlock key={k.label} label={k.label} terms={k.terms} articles={articles} groups={groups} fitTab={fitTab} tab={tab} card={card} {...extra} />;
   return <section className="cross-view">
+    <form className="cross-search" role="search" onSubmit={runSearch}>
+      <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar un tema o palabra: inteligencia artificial, aranceles, Milei…" aria-label="Buscar un tema o palabra" />
+      <button type="submit">Buscar</button>
+    </form>
     <div className="cross-toolbar"><div className="cross-tabs">
-      {chip('Mis temas', onlyFavs, () => setOnlyFavs(true))}
-      {chip('Todos los temas', !onlyFavs, () => setOnlyFavs(false))}
+      {chip('Mis temas', onlyFavs, () => { setOnlyFavs(true); setSearch(null); })}
+      {chip('Todos los temas', !onlyFavs, () => { setOnlyFavs(false); setSearch(null); })}
       {chip('Elegir temas', editing, () => { setDraft(favs); setEditing(!editing); })}
     </div>
     <div className="cross-tabs">{[['all', 'Todo'], ['ar', 'Argentina'], ['int', 'Internacional']].map(([id, label]) => chip(label, tab === id, () => setTab(id)))}</div></div>
     {editing && <div className="cross-tabs">{TOPICS.map(([id, label]) => chip(label, draft.includes(id), () => setDraft(draft.includes(id) ? draft.filter(x => x !== id) : [...draft, id])))}{chip('Guardar', false, save)}</div>}
+    {editing && keywords.length > 0 && <div className="cross-tabs"><small>Mis palabras:</small>{keywords.map(k => <button key={k.label} type="button" title="Quitar de favoritos" onClick={() => persistKeywords(keywords.filter(x => x.label !== k.label))}>{k.label} ×</button>)}</div>}
     {(error || loading || status) && <p role="status">{error || (loading ? 'Reuniendo noticias…' : status)}</p>}
-    {shown?.length > 0 && <div className="cross-lead">{card(shown[0], 0)}</div>}
-    {shown && !onlyFavs && <div className="cross-list">{shown.slice(1).map((g, i) => card(g, i + 1))}</div>}
-    {shown && onlyFavs && TOPICS.filter(([id]) => favs.includes(id)).map(([id, label]) => {
-      const list = shown.slice(1).filter(g => (favs.includes(g.topic) ? g.topic : groupTopic(g, favs)) === id);
-      // Sin comparación posible: se muestran las notas sueltas más recientes del tema.
-      const used = new Set(shown.flatMap(g => g.articles.map(a => a.link || a.title)));
-      const loose = list.length ? [] : articles.filter(a => !used.has(a.link || a.title) && topicsOf(a).includes(id) && (tab === 'all' || (tab === 'ar') === isLocal(a)))
-        .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0)).slice(0, 4);
-      return <section key={id}><h3 className="cross-section">{label}</h3>{list.length ? <div className="cross-list">{list.map(card)}</div> : loose.length ? <><p><small>Sin comparación por ahora. Notas recientes de un solo medio:</small></p>
-        <div className="cross-list">{loose.map(a => <article key={a.link || a.title} className="cross-story"><a href={a.link} target="_blank" rel="noreferrer">{a.title} ↗</a><p className="cross-media">{profileFor(a.source).name}</p></article>)}</div></>
-        : <p><small>Los feeds no trajeron notas de este tema.</small></p>}</section>;
-    })}
+    {search ? block(search, { saved: keywords.some(k => k.label === search.label), onSave: saveSearch, onClose: () => setSearch(null) }) : <>
+      {shown?.length > 0 && <div className="cross-lead">{card(shown[0], 0)}</div>}
+      {onlyFavs && keywords.map(k => block(k, { onRemove: () => persistKeywords(keywords.filter(x => x.label !== k.label)), compact: true }))}
+      {shown && !onlyFavs && <div className="cross-list">{shown.slice(1).map((g, i) => card(g, i + 1))}</div>}
+      {shown && onlyFavs && TOPICS.filter(([id]) => favs.includes(id)).map(([id, label]) => {
+        const list = shown.slice(1).filter(g => (favs.includes(g.topic) ? g.topic : groupTopic(g, favs)) === id);
+        // Sin comparación posible: se muestran las notas sueltas más recientes del tema.
+        const used = new Set(shown.flatMap(g => g.articles.map(a => a.link || a.title)));
+        const loose = list.length ? [] : articles.filter(a => !used.has(a.link || a.title) && topicsOf(a).includes(id) && fitTab(a))
+          .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0)).slice(0, 4);
+        return <section key={id}><h3 className="cross-section">{label}</h3>{list.length ? <div className="cross-list">{list.map(card)}</div> : loose.length ? <><p><small>Sin comparación por ahora. Notas recientes de un solo medio:</small></p>
+          <div className="cross-list">{loose.map(a => <LooseNote key={a.link || a.title} a={a} />)}</div></>
+          : <p><small>Los feeds no trajeron notas de este tema.</small></p>}</section>;
+      })}
+    </>}
+  </section>;
+}
+
+function GroupTime({ articles }) {
+  const t = timeSpan(articles);
+  if (!t) return null;
+  return <p className={`cross-time${t.stale ? ' stale' : ''}`}>
+    <time dateTime={new Date(t.latest).toISOString()} title={fullDate(t.latest)}>{t.stale ? `Cobertura de ${t.last}` : `Última nota ${t.last}`}</time>
+    {t.spread >= 3 * 36e5 && <> · primera nota {t.first}</>}
+  </p>;
+}
+
+function LooseNote({ a }) {
+  return <article className="cross-story">
+    <a href={a.link} target="_blank" rel="noreferrer">{a.title} ↗</a>
+    <p className="cross-media">{profileFor(a.source).name}{a.pubDate && <> · <time dateTime={a.pubDate} title={fullDate(a.pubDate)}>{timeAgo(a.pubDate)}</time></>}</p>
+  </article>;
+}
+
+// Resultados de una palabra o tema: hechos ya comparados, hechos nuevos agrupados al momento y notas sueltas.
+function KeywordBlock({ label, terms, articles, groups, fitTab, tab, card, saved, onSave, onRemove, onClose, compact }) {
+  const matchedGroups = (groups || []).filter(g => matchGroup(g, terms) && (tab === 'all' || g.articles.some(fitTab)));
+  const inGroups = new Set(matchedGroups.flatMap(g => g.articles.map(a => a.link || a.title)));
+  const loose = matchArticles(articles, terms).filter(a => !inGroups.has(a.link || a.title) && fitTab(a))
+    .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));
+  const looseKey = loose.slice(0, 40).map(a => a.link || a.title).join('|');
+  const [extra, setExtra] = useState([]);
+  useEffect(() => {
+    const pool = loose.slice(0, 40);
+    if (new Set(pool.map(a => a.source)).size < 2) { setExtra([]); return; }
+    let alive = true;
+    analyze('group', pool).then(d => alive && setExtra(d.groups.map(g => ({ title: g.title, topic: g.topic, articles: g.ids.map(i => pool[i]) }))
+      .filter(g => new Set(g.articles.map(a => a.source)).size > 1))).catch(() => alive && setExtra([]));
+    return () => { alive = false; };
+  }, [looseKey]);
+  const inExtra = new Set(extra.flatMap(g => g.articles.map(a => a.link || a.title)));
+  const rest = loose.filter(a => !inExtra.has(a.link || a.title));
+  const all = [...matchedGroups, ...extra];
+  return <section className="cross-keyword">
+    <h3 className="cross-section">{compact ? `★ ${label}` : `Resultados para “${label}”`}</h3>
+    <p className="cross-terms"><small>{terms.length > 1 ? `También busca: ${terms.filter(t => t !== label).join(', ')}. ` : ''}</small>
+      {onSave && !saved && <button type="button" onClick={onSave}>☆ Guardar en favoritos</button>}
+      {onSave && saved && <small>★ Guardada en tus favoritos</small>}
+      {onRemove && <button type="button" onClick={onRemove}>Quitar de favoritos</button>}
+      {onClose && <button type="button" onClick={onClose}>Volver a la portada</button>}</p>
+    {all.length > 0 && <div className="cross-list">{all.map(card)}</div>}
+    {rest.length > 0 && <><p><small>{all.length ? 'Otras notas, de un solo medio:' : 'Notas de un solo medio:'}</small></p>
+      <div className="cross-list">{rest.slice(0, 12).map(a => <LooseNote key={a.link || a.title} a={a} />)}</div></>}
+    {!all.length && !rest.length && <p><small>No hay notas sobre esto en las noticias actuales.</small></p>}
   </section>;
 }

@@ -56,13 +56,15 @@ export function readGroups(out, list) {
 const normWord = w => w.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().slice(0, 5);
 // Nombres propios, siglas y cifras del titular y el comienzo del resumen (las palabras muy repetidas entre medios se descartan después) más las entidades detectadas.
 function hooksOf(a) {
-  const found = [...`${a.title} ${String(a.summary || '').slice(0, 300)}`.matchAll(/\p{Lu}[\p{L}]{3,}|\p{Lu}{2,}|\d{2,}/gu)].filter(m => !/^(19|20)\d\d$/.test(m[0])).map(m => m[0]);
+  const found = [...`${a.title} ${String(a.summary || '').slice(0, 300)}`.replace(/(\d)[.,](?=\d{3}\b)/g, '$1').matchAll(/\p{Lu}[\p{L}]{3,}|\p{Lu}{2,}|\d{2,}/gu)].filter(m => !/^(19|20)\d\d$/.test(m[0])).map(m => m[0]);
   return new Set([...(a.entities || []).map(e => e.name), ...found].map(normWord));
 }
 
-// Elige los titulares con más probabilidad de ser el mismo hecho: los que comparten al menos dos palabras clave con otro medio.
-// Antes se repartía el cupo entre temas y medios, y las notas que coincidían quedaban casi siempre afuera.
-export function pickConnected(articles, max = 90) {
+const topicOf = a => a.topics?.[0]?.id || a.topic || 'otros';
+
+// Agrupa los titulares en bloques de posibles hechos: los que comparten dos palabras clave con otro medio,
+// o una palabra rara (nombre propio que casi nadie más usa), dentro de 72 horas.
+function connectedComponents(articles) {
   const items = articles.map(a => ({ a, h: hooksOf(a), t: Date.parse(a.pubDate) || 0 }));
   const df = new Map();
   items.forEach(({ a, h }) => h.forEach(w => (df.get(w) || df.set(w, new Set()).get(w)).add(a.source)));
@@ -71,25 +73,45 @@ export function pickConnected(articles, max = 90) {
   const parent = items.map((_, i) => i);
   const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   const shared = new Map();
-  for (const list of index.values()) if (list.length <= 40) for (let x = 0; x < list.length; x++) for (let y = x + 1; y < list.length; y++) {
-    const key = list[x] * 100000 + list[y];
-    shared.set(key, (shared.get(key) || 0) + 1);
+  for (const [word, list] of index) if (list.length <= 40) {
+    const rare = df.get(word).size <= 3 && !/^\d+$/.test(word); // una cifra sola no prueba que sea el mismo hecho
+    for (let x = 0; x < list.length; x++) for (let y = x + 1; y < list.length; y++) {
+      const key = list[x] * 100000 + list[y], cur = shared.get(key) || { n: 0, rare: 0 };
+      cur.n++; if (rare) cur.rare++;
+      shared.set(key, cur);
+    }
   }
-  for (const [key, n] of shared) {
+  for (const [key, { n, rare }] of shared) {
     const ia = Math.floor(key / 100000), ib = key % 100000, p = items[ia], q = items[ib];
-    if (n >= 2 && p.a.source !== q.a.source && (!p.t || !q.t || Math.abs(p.t - q.t) < 72 * 36e5)) parent[find(ib)] = find(ia);
+    if ((n >= 2 || rare >= 1) && p.a.source !== q.a.source && (!p.t || !q.t || Math.abs(p.t - q.t) < 72 * 36e5)) parent[find(ib)] = find(ia);
   }
   const comps = new Map();
   items.forEach((it, i) => (comps.get(find(i)) || comps.set(find(i), []).get(find(i))).push(it.a));
-  const ranked = [...comps.values()].map(list => ({ list, sources: new Set(list.map(a => a.source)).size })).filter(c => c.sources > 1)
-    .sort((x, y) => y.sources - x.sources || y.list.length - x.list.length);
-  const out = [];
-  for (const c of ranked) {
-    const take = [...c.list].sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0)).slice(0, 30);
-    if (out.length + take.length > max) { if (out.length > max - 4) break; continue; }
-    out.push(...take);
+  return [...comps.values()].map(list => {
+    const sorted = [...list].sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0)).slice(0, 30);
+    const counts = {}; sorted.forEach(a => { const t = topicOf(a); counts[t] = (counts[t] || 0) + 1; });
+    return { list: sorted, sources: new Set(list.map(a => a.source)).size, topic: Object.entries(counts).sort((x, y) => y[1] - x[1])[0][0] };
+  }).filter(c => c.sources > 1);
+}
+
+// Reparte por turnos entre temas: antes los hechos de guerra y política, que tienen más medios, ocupaban todo el cupo
+// y Economía o Tecnología quedaban sin lugar aunque hubiera coincidencias.
+export function connectedBatches(articles, { size = 80, maxBatches = 3 } = {}) {
+  const byTopic = new Map();
+  for (const c of connectedComponents(articles).sort((x, y) => y.sources - x.sources || y.list.length - x.list.length)) (byTopic.get(c.topic) || byTopic.set(c.topic, []).get(c.topic)).push(c);
+  const queues = [...byTopic.values()].sort((x, y) => y[0].sources - x[0].sources);
+  const batches = [[]];
+  for (let round = 0; queues.some(q => q[round]); round++) for (const q of queues) {
+    const c = q[round]; if (!c) continue;
+    let cur = batches[batches.length - 1];
+    if (cur.length + c.list.length > size) { if (batches.length >= maxBatches) continue; batches.push(cur = []); }
+    cur.push(...c.list);
   }
-  return out;
+  return batches.filter(b => b.length > 1);
+}
+
+export function pickConnected(articles, max = 90) {
+  return connectedBatches(articles, { size: max, maxBatches: 1 })[0] || [];
 }
 
 // --- Almacenamiento (Upstash Redis o Vercel KV, por REST) ---

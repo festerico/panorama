@@ -71,3 +71,42 @@ test('detalle: acceso visible a cada nota y un medio cuenta una sola vez aunque 
   await React.act(async () => el.querySelector('.cross-read-actions button').click());
   assert.deepEqual(opened, ['nota 2 con resumen'], 'se conserva la nota con el resumen más largo');
 });
+
+test('buscador: expande a otros idiomas, guarda el favorito y reaparece solo al recargar; las tarjetas muestran la antigüedad', async () => {
+  localStorage.clear();
+  const hoursAgo = h => new Date(Date.now() - h * 36e5).toISOString();
+  const withDate = (a, h) => ({ ...a, pubDate: hoursAgo(h) });
+  const ia = [withDate(art('La Nación', 'Milei rechaza regular la inteligencia artificial'), 3), withDate(art('Wired', 'AI rules split the G20'), 9)];
+  const group = { title: 'Regulación de la IA en el G20', topic: 'technology', articles: ia };
+  const others = [{ title: 'Otro hecho', topic: 'war', articles: [withDate(art('BBC News', 'otro a'), 1), withDate(art('CNN', 'otro b'), 2)] }];
+  globalThis.fetch = async (url, opts) => {
+    url = String(url);
+    if (url.includes('/api/state')) return { ok: true, json: async () => ({ at: Date.now(), groups: [...others, group] }) };
+    if (url.includes('/api/analyze')) { const body = JSON.parse(opts.body); return { ok: true, status: 200, json: async () => (body.mode === 'expand' ? { terms: [body.term, 'AI', 'artificial intelligence'] } : { groups: [] }) }; }
+    return { ok: true, json: async () => ({}) };
+  };
+  const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set;
+  const mount = async () => {
+    const el = document.createElement('div'); document.body.appendChild(el);
+    const view = createRoot(el);
+    await React.act(async () => view.render(React.createElement(CrossView, { articles: [...ia, ...others[0].articles], loading: false, error: '', onOpen() {} })));
+    await tick(); await tick();
+    return el;
+  };
+  let el = await mount();
+  assert.match(el.querySelector('.cross-time').textContent, /Última nota hace \d+ h/, 'antigüedad visible en la tarjeta');
+  assert.match(el.textContent, /primera nota hace 9 h/, 'se indica desde cuándo viene la cobertura');
+
+  const input = el.querySelector('input[type="search"]');
+  await React.act(async () => { setValue.call(input, 'inteligencia artificial'); input.dispatchEvent(new dom.window.Event('input', { bubbles: true })); });
+  await React.act(async () => el.querySelector('form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })));
+  await tick(); await tick();
+  assert.match(el.textContent, /Resultados para “inteligencia artificial”/);
+  assert.match(el.textContent, /También busca: AI, artificial intelligence/);
+  assert.match(el.textContent, /Regulación de la IA en el G20/, 'encuentra el hecho aunque una nota esté en inglés');
+  await React.act(async () => [...el.querySelectorAll('button')].find(b => /Guardar en favoritos/.test(b.textContent)).click());
+  assert.deepEqual(JSON.parse(localStorage.getItem('panorama:palabras')).map(k => k.label), ['inteligencia artificial']);
+
+  el = await mount(); // recarga
+  assert.match(el.textContent, /★ inteligencia artificial/, 'el favorito aparece solo en Mis temas');
+});

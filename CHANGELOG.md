@@ -1,5 +1,11 @@
 # Historial
 
+## 4.10
+- Fechas: cada hecho y cada nota muestran cuánto hace que se publicaron; las coberturas de más de 48 h se marcan como antiguas.
+- Buscador de temas y palabras con equivalentes en otros idiomas; se pueden guardar como favoritos y reaparecen solos en "Mis temas".
+- Agrupación: el cupo de titulares se reparte entre temas (Economía y Tecnología quedaban sin lugar), hasta tres consultas por actualización y conexión por nombres propios poco frecuentes.
+- Ícono nuevo (P sobre bloque dorado) con archivos renombrados para evitar la caché del navegador.
+
 ## 4.9
 - Portada única con agrupación por Groq, temas favoritos, pestañas Argentina/Internacional, mapa de cobertura por hecho.
 - Se eliminó la agrupación por similitud del servidor, las vistas de lecturas ausentes, comparador y tendencias, y el modo "por hechos" del listado.

@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:translation": "node --test tests/translate-api.test.mjs",
-    "test": "node --test tests/offline.test.mjs tests/scoring.test.mjs tests/ui.test.mjs tests/app.test.mjs",
+    "test": "node --test tests/offline.test.mjs tests/scoring.test.mjs tests/features.test.mjs tests/ui.test.mjs tests/app.test.mjs",
     "eval": "node tests/eval.mjs"
   },
   "dependencies": {

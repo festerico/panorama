@@ -57,3 +57,13 @@ test('extracción: cuerpo sí, menú y "lee también" no', () => {
   const html = `<nav><p>${'menú '.repeat(20)}</p></nav><article><p>${p}</p><p>corto</p><p>Lee también: ${p}</p></article>`;
   assert.equal(extractArticleText(html), p);
 });
+
+test('identidad: cada ícono referenciado existe y el viejo ya no está', async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const manifest = JSON.parse(readFileSync(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8'));
+  const refs = [...html.matchAll(/href="(\/[^"?]+\.(?:svg|png|ico|webmanifest))/g)].map(m => m[1]).concat(manifest.icons.map(i => i.src));
+  assert.ok(refs.length >= 6);
+  for (const r of refs) assert.ok(existsSync(new URL('../public' + r, import.meta.url)), `falta public${r}`);
+  assert.ok(!existsSync(new URL('../public/favicon.svg', import.meta.url)), 'el ícono anterior no debe quedar publicado');
+});

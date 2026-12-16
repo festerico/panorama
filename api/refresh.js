@@ -1,6 +1,6 @@
 // Reúne las noticias, las agrupa con Groq y guarda el resultado. Lo dispara la app cuando lo guardado está viejo.
 import newsHandler from './news.js';
-import { pickModel, askJson, GROUP_SYSTEM, groupUser, readGroups, pickConnected, redis, storageConfigured } from './_shared.js';
+import { pickModel, askJson, GROUP_SYSTEM, groupUser, readGroups, connectedBatches, redis, storageConfigured } from './_shared.js';
 
 const MIN_MS = 20 * 60 * 1000;
 const fields = ({ title, summary, link, source, country, language, pubDate, topics, topic }) => ({ title, summary: String(summary || '').slice(0, 400), link, source, country, language, pubDate, topics, topic });
@@ -26,9 +26,10 @@ export default async function handler(req, res) {
     const articles = await fetchArticles();
     const model = await pickModel(key);
     const groups = [];
-    // Un solo conjunto: los medios argentinos y los extranjeros cubren hechos en común.
-    const list = pickConnected(articles, 90);
-    if (list.length >= 2) {
+    // Hasta tres consultas, repartidas por tema; se corta si el tiempo se acerca al límite de la función.
+    const started = Date.now();
+    for (const list of connectedBatches(articles, { size: 80, maxBatches: 3 })) {
+      if (Date.now() - started > 35000) break;
       const out = await askJson(model, key, GROUP_SYSTEM, groupUser(list));
       for (const g of readGroups(out, list)) groups.push({ title: g.title, topic: g.topic, articles: g.ids.map(i => fields(list[i])) });
     }
