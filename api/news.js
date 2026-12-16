@@ -122,11 +122,13 @@ function detectEntities(title = '', summary = '') {
   return { entities: unique.slice(0, 8), regions: [...new Set(unique.map(item => item.region))] };
 }
 
-function cleanTitle(title = '', source = '') {
-  let result = cleanText(title);
-  const suffix = ` - ${source}`;
-  if (source && result.toLowerCase().endsWith(suffix.toLowerCase())) result = result.slice(0, -suffix.length).trim();
-  return result;
+function canonicalLink(value = '') {
+  try {
+    const url = new URL(value);
+    url.hash = '';
+    for (const key of [...url.searchParams.keys()]) if (/^(utm_|fbclid|gclid|ocid|cmpid)/i.test(key)) url.searchParams.delete(key);
+    return `${url.hostname.toLowerCase().replace(/^www\./,'')}${url.pathname.replace(/\/$/,'')}${url.search}`.toLowerCase();
+  } catch { return String(value).trim().toLowerCase(); }
 }
 const stopWords = new Set(('the and for with from that this after before over into about says said los las del una uno por para con sobre tras desde entre como que sus unos unas este esta estos estas segun según ante hacia más muy a an of in on to at as is are be will new durante contra mientras hoy ayer latest update live').split(' '));
 function tokens(title = '') {
@@ -140,15 +142,6 @@ function similarity(a, b) {
   for (const word of A) if (B.has(word)) common++;
   return common / (A.size + B.size - common);
 }
-function articleSimilarity(a, b) {
-  const titleScore = similarity(a.title, b.title);
-  const summaryScore = similarity(a.summary || '', b.summary || '');
-  const sharedEntities = (a.entities || []).filter(x => (b.entities || []).some(y => y.name === x.name)).length;
-  const entityBoost = sharedEntities ? Math.min(0.16, sharedEntities * 0.05) : 0;
-  return Math.min(1, titleScore * 0.72 + summaryScore * 0.28 + entityBoost);
-}
-// Devuelve la distancia temporal entre dos publicaciones en horas.
-// Si falta una fecha o no puede interpretarse, evita agrupar por tiempo.
 function hoursApart(a, b) {
   const timeA = a ? new Date(a).getTime() : NaN;
   const timeB = b ? new Date(b).getTime() : NaN;
@@ -157,26 +150,11 @@ function hoursApart(a, b) {
 }
 
 // Identificador estable y reproducible para cada acontecimiento.
-function stableId(value = '') {
-  let hash = 2166136261;
-  for (let i = 0; i < String(value).length; i++) {
-    hash ^= String(value).charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
-}
-
-function sharesTopic(a, b) {
-  const left = new Set((a.topics || [{id:a.topic}]).map(x => x.id));
-  return (b.topics || [{id:b.topic}]).some(x => left.has(x.id));
-}
-function canonicalLink(value = '') {
-  try {
-    const url = new URL(value);
-    url.hash = '';
-    for (const key of [...url.searchParams.keys()]) if (/^(utm_|fbclid|gclid|ocid|cmpid)/i.test(key)) url.searchParams.delete(key);
-    return `${url.hostname.toLowerCase().replace(/^www\./,'')}${url.pathname.replace(/\/$/,'')}${url.search}`.toLowerCase();
-  } catch { return String(value).trim().toLowerCase(); }
+function cleanTitle(title = '', source = '') {
+  let result = cleanText(title);
+  const suffix = ` - ${source}`;
+  if (source && result.toLowerCase().endsWith(suffix.toLowerCase())) result = result.slice(0, -suffix.length).trim();
+  return result;
 }
 function deduplicateArticles(items) {
   const unique = new Map();
@@ -195,48 +173,6 @@ function deduplicateArticles(items) {
   }
   return result;
 }
-function groupStories(items) {
-  const groups = [];
-  for (const item of items) {
-    let best = null, bestScore = 0;
-    for (const group of groups) {
-      const recentMatch = group.items.some(existing => hoursApart(existing.pubDate, item.pubDate) <= 72);
-      if (!recentMatch || !group.items.some(existing => sharesTopic(existing, item))) continue;
-      const score = Math.max(...group.items.map(existing => articleSimilarity(item, existing)));
-      // Umbral más estricto: evita agrupar noticias distintas solo por compartir país/tema.
-      if (score > bestScore) { bestScore = score; best = group; }
-    }
-    if (best && bestScore >= 0.36) best.items.push(item);
-    else groups.push({ topic: item.topic, items: [item] });
-  }
-  return groups.map(group => {
-    const sorted = [...group.items].sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));
-    const sourceNames = [...new Set(sorted.map(x => x.source))];
-    const sourceCountries = [...new Set(sorted.map(x => x.country).filter(Boolean))];
-    const pairScores = [];
-    for (let i = 0; i < sorted.length; i++) for (let j = i + 1; j < sorted.length; j++) pairScores.push(articleSimilarity(sorted[i], sorted[j]));
-    const avg = pairScores.length ? pairScores.reduce((a, b) => a + b, 0) / pairScores.length : 1;
-    const topicTotals = new Map();
-    sorted.forEach(article => (article.topics || [{id:article.topic,label:article.topicLabel,score:1}]).forEach(t => topicTotals.set(t.id, {id:t.id,label:t.label,count:(topicTotals.get(t.id)?.count || 0) + 1})));
-    const storyTopics = [...topicTotals.values()].sort((a,b) => b.count-a.count).slice(0,4);
-    const entityTotals = new Map();
-    sorted.forEach(article => (article.entities || []).forEach(entity => entityTotals.set(entity.name, {...entity,count:(entityTotals.get(entity.name)?.count || 0)+1})));
-    const topEntities = [...entityTotals.values()].sort((a,b)=>b.count-a.count).slice(0,8);
-    const regionSet = [...new Set(sorted.flatMap(article => article.regions || []))];
-    return {
-      id: `story-${stableId(`${group.topic}:${sorted[0].title}`)}`, title: sorted[0].title,
-      topic: storyTopics[0]?.id || group.topic, topicLabel: storyTopics[0]?.label || sorted[0].topicLabel,
-      topics: storyTopics, entities: topEntities, regions: regionSet,
-      articles: sorted, sourceCount: sourceNames.length, sourceCountries, countryCount: sourceCountries.length,
-      pluralityLabel: `${sourceNames.length} ${sourceNames.length === 1 ? 'medio' : 'medios'} de ${sourceCountries.length} ${sourceCountries.length === 1 ? 'país' : 'países'}`,
-      updatedAt: sorted[0].pubDate,
-      groupingConfidence: sorted.length < 2 ? 'single' : avg >= 0.43 ? 'media' : 'baja',
-      topicConfidence: sorted.some(article => article.topicConfidence === 'alta') ? 'alta' : sorted.some(article => article.topicConfidence === 'media') ? 'media' : 'baja',
-      groupingMethod: 'Coincidencia ponderada de titulares, resúmenes, entidades detectadas y proximidad temporal (72 horas), con umbral conservador. Requiere revisión humana.'
-    };
-  });
-}
-
 async function readDirectFeed(feed) {
   const parsed = await parser.parseURL(feed.url);
   return (parsed.items || []).slice(0, 35).map(item => {
@@ -268,18 +204,17 @@ export default async function handler(req, res) {
     }));
     const articles = deduplicateArticles(feedResults.flatMap(result => result.items))
       .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));
-    const stories = groupStories(articles).sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
     const sourceNames = [...new Set(articles.map(a => a.source))];
     const topicCounts = topicRules.map(rule => ({ topic: rule.id, topicLabel: rule.label, articles: articles.filter(a => a.topic === rule.id).length }));
     const feedsOk = feedResults.filter(feed => feed.status === 'active').length;
     const countriesCovered = [...new Set(feedResults.filter(f=>f.status==='active').map(f=>f.country))];
     return res.status(200).json({
-      stories, articlesCount: articles.length, storiesCount: stories.length, sourcesCount: sourceNames.length,
+      articles, articlesCount: articles.length, sourcesCount: sourceNames.length,
       fetchedAt: checkedAt, feedsOk, feedsTotal: feedResults.length,
       sourceCountriesCount: countriesCovered.length,
       feedStatus: feedResults.map(({ feed, country, language, status, items }) => ({ feed, country, language, status, articles: items.length, checkedAt })),
       topicCounts,
-      methodology: 'RSS directos de medios con comprobación en cada ciclo de actualización (caché de 5 minutos). Deduplicación por URL canónica y republicación casi idéntica dentro de un mismo medio. Agrupación de acontecimientos con similitud conservadora de titulares, resúmenes, entidades y ventana temporal de 72 horas. Pluralidad = medios editoriales únicos y países de origen de esos medios dentro de la muestra; no equivale a cobertura mundial completa.'
+      methodology: 'RSS directos de medios con comprobación en cada ciclo de actualización (caché de 5 minutos). Deduplicación por URL canónica y republicación casi idéntica dentro de un mismo medio. La agrupación por hecho se hace aparte, con un modelo de lenguaje. La muestra no equivale a cobertura mundial completa.'
     });
   } catch (error) {
     console.error('[PANORAMA /api/news] Error al procesar las noticias:', error);

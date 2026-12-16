@@ -10,7 +10,7 @@ async function fetchArticles() {
   const fake = { setHeader() {}, status() { return this; }, json(d) { data = d; return this; } };
   await newsHandler({ method: 'GET' }, fake);
   const seen = new Set();
-  return (data?.stories || []).flatMap(s => s.articles).filter(a => a.link && !seen.has(a.link) && seen.add(a.link));
+  return (data?.articles || []).filter(a => a.link && !seen.has(a.link) && seen.add(a.link));
 }
 
 export default async function handler(req, res) {

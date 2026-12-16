@@ -12,15 +12,22 @@ const topics = [
   { id:'health', label:'Salud' }, { id:'society', label:'Sociedad y derechos' },
   { id:'sports', label:'Deportes' }, { id:'other', label:'Otros temas' }
 ];
-const spectrumLabels = { left:'Izquierda / progresista', center:'Centro / liberal', right:'Derecha / conservador', agency:'Agencias', institutional:'Medios públicos / institucionales', state:'Medios estatales', unknown:'Sin clasificar' };
 const spectrumOrder = ['left','center','right','agency','institutional','state','unknown'];
+// Cada nota es la unidad: la agrupación por hecho la hace la portada con Groq, no el servidor.
+function toStories(data) {
+  const seen = new Set();
+  return (data.articles || (data.stories || []).flatMap(s => s.articles)).filter(a => a.link && !seen.has(a.link) && seen.add(a.link)).map(a => ({
+    id: a.link, title: a.title, summary: a.summary, topic: a.topic || a.topics?.[0]?.id, topics: a.topics || [],
+    topicLabel: a.topics?.[0]?.label || topics.find(t => t.id === a.topic)?.label || 'Actualidad',
+    entities: a.entities || [], regions: [...new Set((a.entities || []).map(e => e.region).filter(Boolean))], articles: [a], updatedAt: a.pubDate
+  }));
+}
+
 const formatDate = value => {
   if (!value) return 'Fecha no disponible';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? 'Fecha no disponible' : date.toLocaleString('es-AR', { dateStyle:'medium', timeStyle:'short' });
 };
-const percent = (n, total) => total ? Math.round(n / total * 100) : 0;
-
 function ArticleTranslation({ article, compact = false, titleId }) {
   const language = String(article.language || '').toLowerCase().slice(0, 2);
   const originalTitle = article.title || '';
@@ -111,47 +118,7 @@ function SourceProfile({ source, compact = false }) {
   </div>;
 }
 
-const comparisonStopWords = new Set(`the and for with from that this after before over into about says said are was were has have had will would could should their they them its our your you but not all any can may more than then when where while who what why how los las del una uno por para con sobre tras desde entre como que sus unos unas este esta estos estas según ante hacia más muy también luego hoy ayer durante contra mientras desde hasta pero porque donde quien quienes qué cómo cuál cuáles al el la de en y a un una es se su sus le les lo por para no ni ya`.split(/\s+/));
-const lensRules = [
-  { id:'security', label:'Seguridad y dimensión militar', terms:['military','army','troops','missile','attack','weapon','defense','security','war','guerra','militar','ejército','tropas','misil','ataque','armas','defensa','seguridad','ofensiva','bombardeo'] },
-  { id:'humanitarian', label:'Impacto humanitario y social', terms:['civilian','casualties','displaced','refugee','humanitarian','hospital','children','food','aid','civilians','civiles','víctimas','desplazados','refugiados','humanitario','hospital','niños','alimentos','ayuda','población','muertos','heridos'] },
-  { id:'diplomatic', label:'Diplomacia y derecho', terms:['diplomacy','negotiation','talks','agreement','treaty','sanction','united nations','court','law','diplomacia','negociación','diálogo','acuerdo','tratado','sanción','naciones unidas','tribunal','derecho','onu','resolución'] },
-  { id:'economic', label:'Economía y recursos', terms:['economy','economic','market','oil','gas','energy','trade','price','inflation','economía','mercado','petróleo','gas','energía','comercio','precios','inflación','inversión','suministro','exportación'] },
-  { id:'political', label:'Política interna y poder', terms:['president','government','election','parliament','minister','opposition','party','vote','presidente','gobierno','elección','parlamento','ministro','oposición','partido','voto','congreso','administración','gabinete'] }
-];
-function PerspectiveMatrix({ story, onOpenSource }) {
-  const grouped = spectrumOrder.map(key => ({
-    key,
-    label: spectrumLabels[key],
-    sources: [...new Map(story.articles.filter(article => profileFor(article.source).spectrum === key)
-      .map(article => [profileFor(article.source).name, { profile: profileFor(article.source), articles: [] }])).values()]
-      .map(item => ({ ...item, articles: story.articles.filter(article => profileFor(article.source).name === item.profile.name) }))
-  })).filter(group => group.sources.length);
-  const distinctSources = new Set(story.articles.map(article => profileFor(article.source).name)).size;
-  return <section className="perspective-matrix">
-    <div className="analysis-kicker">LECTURA EN PARALELO · FUENTES DISPONIBLES</div>
-    <div className="perspective-heading"><div><h3>Cómo presenta cada medio el acontecimiento</h3><p>Compará titulares y resúmenes publicados. La orientación caracteriza al medio, no determina la posición de cada artículo.</p></div><span>{distinctSources} medios</span></div>
-    <div className="perspective-groups">
-      {grouped.map(group => <section className="perspective-group" key={group.key}>
-        <header className="perspective-group-head"><span className={`spectrum-dot ${group.key}`}/><strong>{group.label}</strong><span>{group.sources.length} {group.sources.length === 1 ? 'medio' : 'medios'}</span></header>
-        <div className="perspective-source-grid">
-          {group.sources.map(({ profile, articles }) => <article className="perspective-source" key={profile.name}>
-            <button className="perspective-source-name source-name-button" onClick={() => onOpenSource?.(profile.name)}><strong>{profile.name}</strong><small>{profile.country} · {profile.kind} · Ver todas sus noticias →</small></button>
-            {articles.map((article, index) => <div className="perspective-publication" key={`${article.link || article.title}-${index}`}>
-              <time>{formatDate(article.pubDate)}</time>
-              <ArticleTranslation article={article} compact />
-              {!article.summary && <p className="muted-note">Este feed no proporcionó un resumen.</p>}
-              {article.link && <a className="read-link" href={article.link} target="_blank" rel="noreferrer">Leer en el medio original ↗</a>}
-            </div>)}
-          </article>)}
-        </div>
-      </section>)}
-    </div>
-    <p className="analysis-method">La comparación utiliza únicamente titulares, resúmenes, fechas y fichas de fuente recuperados por PANORAMA. No se atribuyen intenciones, no se infieren omisiones y no se califica la veracidad sin comprobar las afirmaciones con evidencia independiente.</p>
-  </section>;
-}
-
-function StoryDetail({ story, onClose, onOpenSource }) {
+function StoryDetail({ story, onClose, onOpenSource, onRead }) {
   if (!story) return null;
   const profiles = story.articles.map(article => ({ article, profile:profileFor(article.source) }));
   const unique = [...new Map(profiles.map(x => [x.profile.name, x.profile])).values()];
@@ -161,30 +128,11 @@ function StoryDetail({ story, onClose, onOpenSource }) {
       <div className="modal-top"><span className="eyebrow">{story.topicLabel}</span><button className="icon-button" onClick={onClose} aria-label="Cerrar">×</button></div>
       {story.articles[0] ? <ArticleTranslation article={story.articles[0]} titleId="detail-title" /> : <h2 id="detail-title">{story.title}</h2>}
       <p className="detail-intro">{story.articles.length} notas de {unique.length} {unique.length===1?'medio':'medios'}</p>
-      {unique.length > 1 ? <Framing articles={story.articles}/> : <PerspectiveMatrix story={story} onOpenSource={onOpenSource}/>}
+      <Framing articles={story.articles} onRead={onRead}/>
     </section>
   </div>;
 }
-function StoryCard({ story, onOpen }) {
-  const profiles = story.articles.map(a => profileFor(a.source));
-  const unique = [...new Map(profiles.map(p => [p.name, p])).values()];
-  const counts = spectrumOrder.map(key => ({ key, count:unique.filter(p => p.spectrum === key).length })).filter(x => x.count);
-  const confidenceText = story.groupingConfidence === 'single' ? 'Un artículo' : story.groupingConfidence === 'media' ? 'Coincidencia media' : 'Coincidencia baja';
-  return <article className="story-card">
-    <div className="card-meta"><span>{story.topicLabel}</span><span>{formatDate(story.updatedAt)}</span></div>
-    {story.topics?.length > 1 && <div className="story-tags">{story.topics.map(item => <span key={item.id}>{item.label}</span>)}</div>}
-    {story.entities?.length > 0 && <div className="story-context"><span>EN FOCO</span>{story.entities.slice(0,4).map(item => <b key={item.name}>{item.name}</b>)}{story.regions?.length > 0 && <small>{story.regions.slice(0,2).join(' · ')}</small>}</div>}
-    {story.articles[0] ? <ArticleTranslation article={story.articles[0]} compact /> : <h3>{story.title}</h3>}
-    <div className="story-count">{story.articles.length} {story.articles.length === 1 ? 'artículo' : 'artículos'} · {unique.length} {unique.length === 1 ? 'medio' : 'medios'} · {story.countryCount ?? new Set(story.articles.map(a=>a.country).filter(Boolean)).size} países</div><div className="plurality-indicator">{story.pluralityLabel || `${unique.length} medios de ${new Set(story.articles.map(a=>a.country).filter(Boolean)).size} países`}</div>
-    <div className="topic-confidence">Clasificación temática automática · confianza {story.topicConfidence === 'alta' ? 'alta' : story.topicConfidence === 'media' ? 'media' : 'baja'}</div>
-    <div className="mini-bar">{counts.map(item => <span key={item.key} className={`bar-${item.key}`} style={{width:`${percent(item.count, unique.length)}%`}} title={`${spectrumLabels[item.key]}: ${item.count}`}/>)}</div>
-    <div className="story-legend">{counts.slice(0,4).map(item => <span key={item.key}>{spectrumLabels[item.key]} <b>{item.count}</b></span>)}</div>
-    <div className="story-preview">{story.articles.slice(0,3).map((article, i) => { const profile = profileFor(article.source); return <div className="story-preview-item" key={`${article.link}-${i}`}><div className="preview-source"><strong>{profile.name}</strong><SpectrumTag profile={profile}/></div><a className="preview-headline" href={article.link || '#'} target={article.link ? '_blank' : undefined} rel={article.link ? 'noreferrer' : undefined} onClick={e => { if (!article.link) e.preventDefault(); }}>{article.title}</a><span className="preview-meta">{article.country || profile.country} · {formatDate(article.pubDate)}</span></div>; })}</div>
-    <div className="card-bottom"><span className="confidence">{confidenceText}</span><button className="open-story" onClick={() => onOpen(story)}>Comparar los {story.articles.length} artículos <span>→</span></button></div>
-  </article>;
-}
-
-function ArticleReader({ article, onClose, onCompare }) {
+function ArticleReader({ article, onClose }) {
   if (!article) return null;
   const profile = profileFor(article.source);
   return <div className="modal-backdrop" role="presentation" onMouseDown={e => e.target === e.currentTarget && onClose()}>
@@ -196,7 +144,6 @@ function ArticleReader({ article, onClose, onCompare }) {
       <div className="reader-profile"><h3>Quién informa</h3><SourceProfile source={article.source}/></div>
       <div className="reader-actions">
         {article.link && <a className="read-link reader-original" href={article.link} target="_blank" rel="noreferrer">Leer artículo original en {profile.name} ↗</a>}
-        <button className="open-story" onClick={onCompare}>Ver otras coberturas de este acontecimiento →</button>
       </div>
       <p className="method-note">PANORAMA muestra el título y el resumen entregados por el feed RSS. El texto completo, sus imágenes y las condiciones de acceso pertenecen al medio original. La orientación editorial describe al medio, no determina la veracidad de esta noticia.</p>
     </section>
@@ -306,7 +253,7 @@ function GeopoliticalDashboard({ stories, onOpenStory }) {
       <div className="geo-region-grid">{regionStats.map(r=><button key={r.id} className={`geo-region-card ${regionFilter===r.id?'active':''}`} onClick={()=>setRegionFilter(regionFilter===r.id?'all':r.id)}><span>{r.short}</span><strong>{r.count}</strong><small>{r.articles} artículos relacionados</small><i style={{width:`${Math.max(8,r.count/Math.max(1,...regionStats.map(x=>x.count))*100)}%`}}/></button>)}</div>
       <div className="geo-filter-row"><label>Región<select value={regionFilter} onChange={e=>setRegionFilter(e.target.value)}><option value="all">Todas las regiones</option>{geoRegions.map(r=><option key={r.id} value={r.id}>{r.label}</option>)}</select></label><label>Área temática<select value={topicFilter} onChange={e=>setTopicFilter(e.target.value)}>{topics.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label><button onClick={()=>{setRegionFilter('all');setTopicFilter('all')}}>Restablecer</button></div>
       <div className="geo-section-heading geo-events-heading"><div><span className="eyebrow">AGENDA DE ACONTECIMIENTOS</span><h3>{regionFilter==='all'?'Coberturas internacionales recientes':`Coberturas · ${regionFilter}`}</h3></div><span>{geoStories.length} resultados</span></div>
-      {geoStories.length?<div className="geo-event-list">{geoStories.map(story=><article className="geo-event" key={story.id}><div className="geo-event-meta"><span>{story.topicLabel}</span><time>{formatDate(story.updatedAt)}</time></div><h4>{story.title}</h4><div className="geo-entity-tags">{story.geoEntities.slice(0,5).map(e=><span key={e.name}>{e.name}</span>)}{story.geoRegions.map(r=><span className="region-tag" key={r}>{r}</span>)}</div><div className="geo-event-bottom"><span>{story.articles.length} artículos · {new Set(story.articles.map(a=>a.source)).size} medios · {story.countryCount ?? new Set(story.articles.map(a=>a.country).filter(Boolean)).size} países</span><button className="open-story" onClick={()=>onOpenStory(story)}>Analizar cobertura →</button></div></article>)}</div>:<div className="state">No hay acontecimientos para esta selección.</div>}
+      {geoStories.length?<div className="geo-event-list">{geoStories.slice(0,60).map(story=><article className="geo-event" key={story.id}><div className="geo-event-meta"><span>{story.topicLabel}</span><time>{formatDate(story.updatedAt)}</time></div><h4>{story.title}</h4><div className="geo-entity-tags">{story.geoEntities.slice(0,5).map(e=><span key={e.name}>{e.name}</span>)}{story.geoRegions.map(r=><span className="region-tag" key={r}>{r}</span>)}</div><div className="geo-event-bottom"><span>{story.articles.length} artículos · {new Set(story.articles.map(a=>a.source)).size} medios · {story.countryCount ?? new Set(story.articles.map(a=>a.country).filter(Boolean)).size} países</span><button className="open-story" onClick={()=>onOpenStory(story)}>Analizar cobertura →</button></div></article>)}</div>:<div className="state">No hay acontecimientos para esta selección.</div>}
     </div><aside className="geo-sidebar"><div className="geo-side-panel"><span className="eyebrow">TEMAS MÁS PRESENTES</span><h3>Agenda temática</h3>{topicStats.length?topicStats.map(t=><button className="geo-topic-row" key={t.id} onClick={()=>{setTopicFilter(t.id);setRegionFilter('all')}}><span>{t.label}</span><b>{t.count}</b></button>):<p className="muted-note">Todavía no hay datos suficientes.</p>}</div><div className="geo-side-panel"><span className="eyebrow">ACTORES Y TERRITORIOS</span><h3>Entidades mencionadas</h3>{uniqueEntities.length?uniqueEntities.sort((a,b)=>b.storyCount-a.storyCount).slice(0,12).map(e=><div className="geo-entity-row" key={e.name}><strong>{e.name}</strong><span>{e.region} · {e.storyCount} coberturas</span></div>):<p className="muted-note">No se detectaron entidades geográficas.</p>}</div><div className="geo-caveat"><strong>Metodología y límites</strong><p>Las noticias se vinculan a países por menciones en titulares, resúmenes RSS y entidades detectadas. Esto permite descubrir cobertura relacionada, pero no demuestra que el país sea el escenario principal. El punto sobre cada país es un centro aproximado, no una geolocalización del hecho.</p></div></aside></div>
   </section>;
 }
@@ -325,14 +272,11 @@ export default function App() {
   const [selectedSource, setSelectedSource] = useState(null);
   const [sourceArticleQuery, setSourceArticleQuery] = useState('');
   const [sourceTopicFilter, setSourceTopicFilter] = useState('all');
-  const [feedMode, setFeedMode] = useState('articles');
   const [visibleArticles, setVisibleArticles] = useState(30);
   const [sourceQuery, setSourceQuery] = useState('');
   const [sourceSort, setSourceSort] = useState('orientation');
   const [sourceSpectrumFilter, setSourceSpectrumFilter] = useState('all');
   const [sourceCountryFilter, setSourceCountryFilter] = useState('all');
-  const [comparisonQuery, setComparisonQuery] = useState('');
-  const [comparisonTopic, setComparisonTopic] = useState('all');
   const [spectrum, setSpectrum] = useState('all');
   const [country, setCountry] = useState('all');
   const [language, setLanguage] = useState('all');
@@ -354,7 +298,7 @@ export default function App() {
     finally { setLoading(false); }
   }
   function apply(data) {
-      setStories(data.stories || []); setArticlesCount(data.articlesCount || 0);
+      setStories(toStories(data)); setArticlesCount(data.articlesCount || 0);
       setFeedStatus(data.feedStatus || []); setFeedsOk(data.feedsOk || 0); setFeedsTotal(data.feedsTotal || 0); setSourceCountriesCount(data.sourceCountriesCount || 0);
       setUpdatedAt(new Date(data.fetchedAt || Date.now()));
   }
@@ -397,16 +341,6 @@ export default function App() {
   }, [filtered]);
   const counts = spectrumOrder.map(key => ({ key, count:sourceMap.filter(x => x.spectrum === key).length })).filter(x => x.count);
   const knownSources = sourceMap.filter(x => x.spectrum !== 'unknown').length;
-  const blindspots = useMemo(() => {
-    return stories.map(story => {
-      const profiles = [...new Map(story.articles.map(a => { const p = profileFor(a.source); return [p.name,p]; })).values()];
-      const known = profiles.filter(p => ['left','center','right'].includes(p.spectrum));
-      const represented = new Set(known.map(p => p.spectrum));
-      const missing = ['left','center','right'].filter(s => !represented.has(s));
-      return { story, knownCount:known.length, represented:represented.size, missing };
-    }).filter(x => x.knownCount >= 3 && x.represented >= 1 && x.missing.length >= 1)
-      .sort((a,b) => b.missing.length - a.missing.length || b.knownCount - a.knownCount).slice(0,8);
-  }, [stories]);
   const sourceDirectory = useMemo(() => {
     const order = {left:0,center:1,right:2,agency:3,institutional:4,state:5,unknown:6};
     return Object.keys(mediaProfiles).map(name => ({name,...mediaProfiles[name]}))
@@ -415,10 +349,6 @@ export default function App() {
       .filter(p => sourceCountryFilter === 'all' || p.country === sourceCountryFilter)
       .sort((a,b) => sourceSort === 'orientation' ? (order[a.spectrum] ?? 6) - (order[b.spectrum] ?? 6) || a.name.localeCompare(b.name) : sourceSort === 'country' ? a.country.localeCompare(b.country, 'es') || a.name.localeCompare(b.name) : sourceSort === 'type' ? a.kind.localeCompare(b.kind, 'es') || a.name.localeCompare(b.name) : a.name.localeCompare(b.name));
   }, [sourceQuery, sourceSort]);
-  const comparisonStories = useMemo(() => stories.map(story => ({...story, distinctMedia:new Set(story.articles.map(a=>profileFor(a.source).name)).size}))
-    .filter(story => story.distinctMedia > 1)
-    .sort((a,b) => b.distinctMedia-a.distinctMedia || new Date(b.updatedAt||0)-new Date(a.updatedAt||0)), [stories]);
-  const comparisonResults = useMemo(() => comparisonStories.filter(story => (comparisonTopic === 'all' || story.topic === comparisonTopic || (story.topics || []).some(item => item.id === comparisonTopic)) && (!comparisonQuery || `${story.title} ${story.articles.map(a=>`${a.title} ${a.summary || ''} ${a.source}`).join(' ')}`.toLowerCase().includes(comparisonQuery.toLowerCase()))), [comparisonStories, comparisonTopic, comparisonQuery]);
   const directoryCountries = useMemo(() => [...new Set(Object.values(mediaProfiles).map(profile=>profile.country).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es')), []);
   const allArticles = useMemo(() => stories.flatMap(story => story.articles.map(article => ({...article, story}))), [stories]);
   const selectedSourceProfile = selectedSource ? profileFor(selectedSource) : null;
@@ -426,17 +356,6 @@ export default function App() {
     .filter(article => sourceTopicFilter === 'all' || article.topic === sourceTopicFilter || (article.story.topics || []).some(item => item.id === sourceTopicFilter))
     .filter(article => !sourceArticleQuery || `${article.title} ${article.summary || ''} ${article.story.title}`.toLowerCase().includes(sourceArticleQuery.toLowerCase()))
     .sort((a,b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0)), [allArticles, selectedSource, sourceTopicFilter, sourceArticleQuery]);
-  const trendTopics = useMemo(() => topics.filter(item => item.id !== 'all').map(item => {
-    const matches = allArticles.filter(article => article.topic === item.id || (article.story.topics || []).some(t => t.id === item.id));
-    const uniqueStories = new Set(matches.map(article => article.story.id));
-    const uniqueSources = new Set(matches.map(article => profileFor(article.source).name));
-    return {...item, articles:matches.length, stories:uniqueStories.size, sources:uniqueSources.size};
-  }).filter(item => item.articles).sort((a,b) => b.articles-a.articles), [allArticles]);
-  const trendSources = useMemo(() => {
-    const counts = new Map(); allArticles.forEach(article => { const name = profileFor(article.source).name; counts.set(name, (counts.get(name)||0)+1); });
-    return [...counts].map(([name,count])=>({name,count,profile:profileFor(name)})).sort((a,b)=>b.count-a.count).slice(0,12);
-  }, [allArticles]);
-
   return <div className="app-shell">
     <header className="masthead">
       <div className="masthead-line"><span>{new Date().toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span><button onClick={() => { try { Object.keys(localStorage).filter(k => k.startsWith('pan3:last:')).forEach(k => localStorage.removeItem(k)); } catch {} loadNews(); }} disabled={loading}>{loading ? 'Actualizando…' : '↻ Actualizar'}</button></div>
@@ -448,25 +367,19 @@ export default function App() {
       {view === 'coverage' && <CrossView articles={allArticles} loading={loading} error={error} onOpen={setSelectedStory}/>}
       {view === 'all' && <>
         <section className="toolbar"><div className="tabs">{topics.map(t=><button key={t.id} className={topic===t.id?'tab active':'tab'} onClick={()=>setTopic(t.id)}>{t.label}</button>)}</div><div className="toolbar-filters"><div className="filter-selects"><select value={spectrum} onChange={e=>setSpectrum(e.target.value)} aria-label="Filtrar por orientación del medio"><option value="all">Todas las orientaciones</option><option value="left">Izquierda / progresista</option><option value="center">Centro / liberal</option><option value="right">Derecha / conservador</option><option value="agency">Agencias</option><option value="institutional">Públicos / institucionales</option><option value="state">Estatales</option><option value="unknown">Sin clasificar</option></select><select value={country} onChange={e=>setCountry(e.target.value)} aria-label="Filtrar por país"><option value="all">Todos los países</option>{availableCountries.map(value=><option key={value} value={value}>{value}</option>)}</select><select value={language} onChange={e=>setLanguage(e.target.value)} aria-label="Filtrar por idioma"><option value="all">Todos los idiomas</option><option value="es">Español</option><option value="en">Inglés</option></select><select value={source} onChange={e=>setSource(e.target.value)} aria-label="Filtrar por medio"><option value="all">Todos los medios</option>{availableSources.map(value=><option key={value} value={value}>{value}</option>)}</select></div><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar acontecimiento, palabra o medio…" aria-label="Buscar acontecimientos"/><button className="reset-filters" onClick={()=>{setTopic('all');setSpectrum('all');setCountry('all');setLanguage('all');setSource('all');setQuery('');}}>Limpiar filtros</button></div></section>
-        <section className="feed-section" id="news-feed"><div className="feed-heading"><div><span className="eyebrow">ACTUALIDAD INTERNACIONAL</span><h2>Noticias para leer</h2><p className="feed-subtitle">Cada artículo aparece por separado, con su medio y orientación editorial. Abrí la vista rápida o visitá la publicación original.</p></div><span className="feed-count">{articleFeed.length} artículos · {filtered.length} coberturas</span></div>
-          <div className="feed-mode-switch" role="group" aria-label="Modo de visualización"><button className={feedMode === 'articles' ? 'active' : ''} onClick={() => setFeedMode('articles')}>Noticias individuales <b>{articleFeed.length}</b></button><button className={feedMode === 'stories' ? 'active' : ''} onClick={() => setFeedMode('stories')}>Coberturas agrupadas <b>{filtered.length}</b></button></div>
+        <section className="feed-section" id="news-feed"><div className="feed-heading"><div><span className="eyebrow">TODAS LAS NOTAS</span><h2>Noticias para leer</h2><p className="feed-subtitle">Cada artículo aparece por separado, con su medio y orientación editorial. Abrí la vista rápida o visitá la publicación original.</p></div><span className="feed-count">{articleFeed.length} artículos · {filtered.length} coberturas</span></div>
+          
           {loading && <div className="state">Reuniendo noticias internacionales de distintas fuentes…</div>}{error && <div className="error"><strong>No se pudo actualizar el feed.</strong><p>{error}</p><small>La consulta depende de la disponibilidad de los feeds RSS y de la función de Vercel.</small></div>}
           {!loading&&!error&&!articleFeed.length&&<div className="state">No hay noticias para estos filtros. Probá otra categoría o palabra.</div>}
-          {feedMode === 'articles' ? <><div className="article-feed">{articleFeed.slice(0,visibleArticles).map((article,index)=><ArticleCard key={`${article.link || article.title}-${index}`} article={article} onRead={() => setSelectedArticle(article)}/>)}</div>{articleFeed.length > visibleArticles && <button className="load-more" onClick={() => setVisibleArticles(n => n + 30)}>Cargar 30 noticias más ({articleFeed.length - visibleArticles} restantes)</button>}</> : <div className="news-grid">{filtered.map(story=><StoryCard key={story.id} story={story} onOpen={setSelectedStory}/>)}</div>}
+          <><div className="article-feed">{articleFeed.slice(0,visibleArticles).map((article,index)=><ArticleCard key={`${article.link || article.title}-${index}`} article={article} onRead={() => setSelectedArticle(article)}/>)}</div>{articleFeed.length > visibleArticles && <button className="load-more" onClick={() => setVisibleArticles(n => n + 30)}>Cargar 30 noticias más ({articleFeed.length - visibleArticles} restantes)</button>}</>
         </section>
       </>}
-      {view === 'geopolitics' && <GeopoliticalDashboard stories={stories} onOpenStory={setSelectedStory}/> }
-      {view === 'blindspots' && <section className="directory-section"><div className="section-intro"><span className="eyebrow">LECTURAS AUSENTES O DESIGUALES</span><h2>¿Qué perspectivas no aparecen?</h2><p>Esta vista señala coberturas donde, entre los medios clasificados recuperados, falta representación de una o más posiciones del eje editorial. Es una alerta exploratoria, no una prueba de censura, sesgo ni ausencia real de cobertura.</p></div>
-        <div className="caution-banner"><strong>Cómo interpretar esta sección</strong><span>Solo se muestran acontecimientos con al menos tres medios clasificados en izquierda, centro o derecha. Los resultados dependen de la selección de Google News y del catálogo de perfiles; no representan a todos los medios del mundo.</span></div>
-        {blindspots.length ? <div className="blindspot-list">{blindspots.map(({story,knownCount,missing})=><article className="blindspot-card" key={story.id}><div><span className="eyebrow">{story.topicLabel} · {knownCount} medios clasificados</span><h3>{story.title}</h3><p>En esta muestra no aparecen medios clasificados como: <strong>{missing.map(x=>spectrumLabels[x]).join(', ')}</strong>.</p></div><button className="open-story" onClick={()=>setSelectedStory(story)}>Examinar cobertura →</button></article>)}</div> : <div className="state">Todavía no hay suficientes coberturas con tres o más medios clasificados para generar alertas. Actualizá las noticias o volvé más tarde.</div>}
-      </section>}
-      {view === 'compare' && <section className="directory-section"><div className="section-intro"><span className="eyebrow">LECTURA EN PARALELO</span><h2>Comparador de un mismo acontecimiento</h2><p>Reunimos publicaciones que el sistema ha agrupado como cobertura de un mismo hecho. Abrí un acontecimiento para comparar titulares, resúmenes, fechas, países de origen y contexto editorial de cada medio.</p></div><div className="comparison-summary"><strong>{comparisonResults.length}</strong><span>acontecimientos con más de un medio que coinciden con los filtros</span><small>La agrupación es automática y puede contener coincidencias imperfectas; la confianza se indica en cada ficha.</small></div><div className="comparison-toolbar"><input value={comparisonQuery} onChange={e=>setComparisonQuery(e.target.value)} placeholder="Buscar acontecimiento, medio o término…" aria-label="Buscar en el comparador"/><select value={comparisonTopic} onChange={e=>setComparisonTopic(e.target.value)} aria-label="Filtrar acontecimientos por tema"><option value="all">Todos los temas</option>{topics.filter(t=>t.id!=='all').map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></div>{comparisonResults.length ? <div className="comparison-event-grid">{comparisonResults.map(story=><article className="comparison-event-card" key={story.id}><div className="card-meta"><span>{story.topicLabel}</span><span>{formatDate(story.updatedAt)}</span></div><h3>{story.title}</h3><div className="comparison-event-count">{story.distinctMedia} medios · {new Set(story.articles.map(a=>a.country).filter(Boolean)).size} países de origen · {story.articles.length} publicaciones</div><div className="comparison-event-sources">{[...new Set(story.articles.map(a=>profileFor(a.source).name))].slice(0,5).map(name=><button type="button" key={name} onClick={()=>{setSelectedSource(name);setSourceArticleQuery('');setSourceTopicFilter('all')}}>{name}</button>)}{story.distinctMedia>5&&<span>+{story.distinctMedia-5}</span>}</div><div className="comparison-event-foot"><small>Confianza de agrupación: {story.groupingConfidence==='media'?'media':story.groupingConfidence==='single'?'única':'baja'}</small><button className="open-story" onClick={()=>setSelectedStory(story)}>Comparar perspectivas →</button></div></article>)}</div> : <div className="state">Todavía no hay acontecimientos agrupados con más de un medio. Actualizá los feeds o revisá la cobertura individual.</div>}</section>}
+      {view === 'geopolitics' && <GeopoliticalDashboard stories={stories} onOpenStory={story => setSelectedArticle({ ...story.articles[0], story })}/> }
       {view === 'sources' && <section className="directory-section"><div className="section-intro"><span className="eyebrow">CONTEXTO EDITORIAL</span><h2>Directorio de medios</h2><p>Una ficha orientativa para conocer país, tipo de medio, propiedad y financiación. La clasificación ideológica es una referencia general y no debe trasladarse automáticamente a cada artículo.</p></div><div className="directory-toolbar"><input value={sourceQuery} onChange={e=>setSourceQuery(e.target.value)} placeholder="Buscar medio, país o categoría…" aria-label="Buscar en directorio"/><label className="directory-sort">Ordenar por<select value={sourceSort} onChange={e=>setSourceSort(e.target.value)} aria-label="Ordenar directorio"><option value="orientation">Orientación política</option><option value="name">Nombre del medio</option><option value="country">País</option><option value="type">Tipo de medio</option></select></label><label className="directory-sort">Orientación<select value={sourceSpectrumFilter} onChange={e=>setSourceSpectrumFilter(e.target.value)}><option value="all">Todas</option><option value="left">Izquierda</option><option value="center">Centro</option><option value="right">Derecha</option><option value="agency">Agencias</option><option value="institutional">Públicos</option><option value="state">Estatales</option><option value="unknown">Sin clasificar</option></select></label><label className="directory-sort">País<select value={sourceCountryFilter} onChange={e=>setSourceCountryFilter(e.target.value)}><option value="all">Todos</option>{directoryCountries.map(c=><option key={c} value={c}>{c}</option>)}</select></label><span>{sourceDirectory.length} fichas de referencia</span></div><div className="source-grid">{sourceDirectory.map(profile=><article className="directory-card" key={profile.name}><SourceProfile source={profile.name}/><button className="open-story source-open" onClick={()=>{setSelectedSource(profile.name);setSourceArticleQuery('');setSourceTopicFilter('all')}}>Ver todas sus noticias ({allArticles.filter(a=>profileFor(a.source).name===profile.name).length}) →</button></article>)}</div></section>}
     </main>
-      {view === 'trends' && <section className="directory-section"><div className="section-intro"><span className="eyebrow">OBSERVATORIO INTERNACIONAL</span><h2>Qué está captando la atención de los medios</h2><p>Una lectura descriptiva de la muestra RSS disponible. Los recuentos reflejan los feeds conectados y no una medida objetiva de importancia global.</p></div><div className="comparison-summary"><strong>{allArticles.length}</strong><span>publicaciones analizadas</span><strong>{new Set(allArticles.map(a=>profileFor(a.source).name)).size}</strong><span>medios únicos</span><strong>{stories.length}</strong><span>acontecimientos agrupados</span></div><div className="trend-layout"><section className="trend-panel"><h3>Temas con mayor presencia</h3><p>Ordenados por cantidad de publicaciones recuperadas.</p>{trendTopics.map((item,index)=><div className="trend-row" key={item.id}><span className="trend-rank">{index+1}</span><div className="trend-info"><strong>{item.label}</strong><small>{item.stories} acontecimientos · {item.sources} medios</small><div className="trend-track"><i style={{width:`${Math.max(4,item.articles/Math.max(...trendTopics.map(x=>x.articles))*100)}%`}}/></div></div><b>{item.articles}</b></div>)}</section><section className="trend-panel"><h3>Medios con más publicaciones</h3><p>Volumen dentro de los feeds conectados.</p>{trendSources.map((item,index)=><button className="trend-source" key={item.name} onClick={()=>{setSelectedSource(item.name);setSourceArticleQuery('');setSourceTopicFilter('all')}}><span>{index+1}. {item.name}</span><b>{item.count}</b></button>)}</section></div><p className="method-note">La vista no calcula tendencias temporales históricas todavía: muestra la distribución de la consulta actual. Para medir crecimiento o pérdida de atención se necesitará almacenar series históricas de cada actualización.</p></section>}
-    <footer><strong>PANORAMA</strong><span>Informarse también es conocer quién informa.</span><small>Proyecto personal · Versión 2.2 · Observatorio internacional de medios y coberturas</small></footer>
+    <footer><strong>PANORAMA</strong><span>Informarse también es conocer quién informa.</span><small>Proyecto personal · Versión 4.9 · Observatorio internacional de medios y coberturas</small></footer>
     {selectedSource && <div className="modal-backdrop source-backdrop" role="presentation" onMouseDown={e=>e.target===e.currentTarget&&setSelectedSource(null)}><section className="detail-modal source-detail" role="dialog" aria-modal="true" aria-labelledby="source-detail-title"><div className="modal-top"><span className="eyebrow">ARCHIVO DEL MEDIO · TODAS LAS NOTICIAS DISPONIBLES</span><button className="icon-button" onClick={()=>setSelectedSource(null)} aria-label="Cerrar">×</button></div><h2 id="source-detail-title">{selectedSourceProfile?.name}</h2><SourceProfile source={selectedSource}/><div className="source-detail-stats"><strong>{selectedSourceArticles.length}</strong><span>publicaciones que coinciden con los filtros</span><strong>{new Set(allArticles.filter(a=>profileFor(a.source).name===selectedSource).map(a=>a.story.id)).size}</strong><span>acontecimientos cubiertos</span></div><div className="source-detail-filters"><input value={sourceArticleQuery} onChange={e=>setSourceArticleQuery(e.target.value)} placeholder="Buscar en las noticias de este medio…" aria-label="Buscar noticias del medio"/><select value={sourceTopicFilter} onChange={e=>setSourceTopicFilter(e.target.value)} aria-label="Filtrar noticias por tema"><option value="all">Todos los temas</option>{topics.filter(t=>t.id!=='all').map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></div><div className="source-news-list">{selectedSourceArticles.map((article,index)=><article className="source-news-item" key={`${article.link||article.title}-${index}`}><span className="eyebrow">{article.topicLabel || article.story.topicLabel} · {formatDate(article.pubDate)}</span><ArticleTranslation article={article} compact /><div className="source-news-actions"><button className="open-story" onClick={()=>{setSelectedArticle(article);setSelectedSource(null)}}>Lectura rápida →</button><button className="open-story" onClick={()=>{setSelectedStory(article.story);setSelectedSource(null)}}>Ver acontecimiento →</button>{article.link&&<a href={article.link} target="_blank" rel="noreferrer">Original ↗</a>}</div></article>)}{!selectedSourceArticles.length&&<div className="state">No hay noticias de este medio que coincidan con los filtros actuales.</div>}</div></section></div>}
-    <StoryDetail story={selectedStory} onClose={()=>setSelectedStory(null)} onOpenSource={name=>{setSelectedStory(null);setSelectedSource(name);setSourceArticleQuery('');setSourceTopicFilter('all')}}/>
-    <ArticleReader article={selectedArticle} onClose={()=>setSelectedArticle(null)} onCompare={()=>{const story=selectedArticle?.story;setSelectedArticle(null);if(story)setSelectedStory(story);}}/>
+    <StoryDetail story={selectedStory} onClose={()=>setSelectedStory(null)} onRead={article=>{const story=selectedStory;setSelectedStory(null);setSelectedArticle({...article,story});}} onOpenSource={name=>{setSelectedStory(null);setSelectedSource(name);setSourceArticleQuery('');setSourceTopicFilter('all')}}/>
+    <ArticleReader article={selectedArticle} onClose={()=>setSelectedArticle(null)}/>
   </div>;
 }

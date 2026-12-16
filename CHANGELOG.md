@@ -1,3 +1,10 @@
+# Historial
+
+## 4.9
+- Portada única con agrupación por Groq, temas favoritos, pestañas Argentina/Internacional, mapa de cobertura por hecho.
+- Se eliminó la agrupación por similitud del servidor, las vistas de lecturas ausentes, comparador y tendencias, y el modo "por hechos" del listado.
+- Estilo editorial en todas las vistas; identidad (P dorada); pruebas automáticas.
+
 # Historial de cambios
 
 ## 2.1.0 — Traducción al español con redundancia

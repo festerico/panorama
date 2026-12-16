@@ -53,7 +53,6 @@ export function readGroups(out, list) {
 }
 
 // --- Selección de titulares (misma lógica que el navegador) ---
-const TOPIC_IDS = ['politics', 'war', 'geopolitics', 'economy', 'technology', 'science', 'climate', 'energy', 'health', 'society', 'sports'];
 const normWord = w => w.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().slice(0, 5);
 // Nombres propios, siglas y cifras del titular y el comienzo del resumen (las palabras muy repetidas entre medios se descartan después) más las entidades detectadas.
 function hooksOf(a) {

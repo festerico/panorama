@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { coverageStats } from './coverage.js';
 import { pickConnected } from '../api/_shared.js';
 import { profileFor } from './mediaProfiles';
 
@@ -39,10 +40,72 @@ function Bar({ articles }) {
   </>;
 }
 
-export function Framing({ articles }) {
+const order = ['left', 'center', 'right', 'public', 'unknown'];
+const colorOf = spectrum => (sides.find(x => x[0] === spectrum) || sides[4])[2];
+
+function CoverageMap({ list, claims, frame }) {
+  const profiles = list.map(a => profileFor(a.source));
+  const stats = coverageStats(claims, list.length);
+  const rows = list.map((_, n) => n).sort((a, b) => order.indexOf(profiles[a].spectrum || 'unknown') - order.indexOf(profiles[b].spectrum || 'unknown'));
+  const go = k => { const el = document.getElementById('claim-' + k); if (el) { el.querySelector('details')?.setAttribute('open', ''); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } };
+  return <aside className="cross-side" aria-label="Mapa de la cobertura">
+    <h3>Mapa de la cobertura</h3>
+    <p className="cross-sum">{claims.length} datos verificados: <b>{stats.common}</b> en todos los medios, <b>{stats.exclusive}</b> en uno solo.</p>
+    {claims.length > 0 && <div className="cross-matrix" style={{ gridTemplateColumns: `minmax(90px,1.4fr) repeat(${claims.length}, 1fr)` }} role="table" aria-label="Datos informados por cada medio">
+      <span />{claims.map((c, k) => <button key={k} type="button" className="cross-col" title={c.claim} onClick={() => go(k)}>{k + 1}</button>)}
+      {rows.map(n => <React.Fragment key={n}>
+        <span className="cross-rowname" style={{ borderLeftColor: colorOf(profiles[n].spectrum) }}>{profiles[n].name}</span>
+        {claims.map((c, k) => c.support[n] !== undefined
+          ? <i key={k} className={`dot on ${stats.kinds[k] === 'exclusivo' ? 'solo' : ''}`} style={{ background: colorOf(profiles[n].spectrum) }} title={`${profiles[n].name} informa: ${c.claim}`} />
+          : <i key={k} className="dot" title={`No se encontró en ${profiles[n].name}: ${c.claim}`} />)}
+      </React.Fragment>)}
+    </div>}
+    <h3>Qué hace cada medio</h3>
+    <ul className="cross-media-list">{rows.map(n => {
+      const m = stats.media[n], t = frame.texts?.[n];
+      return <li key={n}>
+        <div className="cross-media-head"><strong>{profiles[n].name}</strong><em style={{ borderColor: colorOf(profiles[n].spectrum) }}>{spectrumName[profiles[n].spectrum] || profiles[n].orientation}</em></div>
+        <div className="cross-meter" title={`${m.reported} de ${claims.length} datos`}><i style={{ width: `${Math.round(m.share * 100)}%`, background: colorOf(profiles[n].spectrum) }} /></div>
+        <small>{m.reported}/{claims.length} datos{m.exclusive ? ` · ${m.exclusive} solo acá` : ''}{m.missed ? ` · no trae ${m.missed} que la mayoría sí` : ''}</small>
+        {t?.focus && <p className="cross-focus"><b>Énfasis:</b> {t.focus}</p>}
+      </li>;
+    })}</ul>
+    <p className="cross-legend">{sides.filter(x => profiles.some(p => (p.spectrum || 'unknown') === x[0])).map(([k, label, color]) => <span key={k}><i style={{ background: color }} />{label}</span>)}</p>
+  </aside>;
+}
+
+// Un medio, una nota: dos notas del mismo diario no son dos medios distintos (se conserva la de resumen más largo).
+export function onePerOutlet(articles) {
+  const by = new Map();
+  for (const a of articles) {
+    const key = profileFor(a.source).name, cur = by.get(key);
+    if (!cur || (a.summary || '').length > (cur.summary || '').length) by.set(key, a);
+  }
+  return [...by.values()];
+}
+
+function ReadList({ list, onRead }) {
+  return <section className="cross-read" aria-label="Leer las notas">
+    <h3>Leer las notas</h3>
+    <ul>{list.map(a => {
+      const p = profileFor(a.source);
+      return <li key={a.link || a.title}>
+        <span className="cross-read-dot" style={{ background: colorOf(p.spectrum) }} aria-hidden="true" />
+        <div className="cross-read-body"><strong>{p.name}</strong> <small>{spectrumName[p.spectrum] || p.orientation}</small>
+          <a href={a.link} target="_blank" rel="noreferrer">{a.title}</a></div>
+        <div className="cross-read-actions">
+          {onRead && <button type="button" onClick={() => onRead(a)}>Lectura rápida</button>}
+          <a href={a.link} target="_blank" rel="noreferrer">Original ↗</a>
+        </div>
+      </li>;
+    })}</ul>
+  </section>;
+}
+
+export function Framing({ articles, onRead }) {
   const [frame, setFrame] = useState(null);
   const [attempt, setAttempt] = useState(0);
-  const list = articles.slice(0, 8);
+  const list = onePerOutlet(articles).slice(0, 8);
   const id = list.map(a => a.link || a.title).join('|');
   useEffect(() => {
     let alive = true;
@@ -55,13 +118,18 @@ export function Framing({ articles }) {
   const names = list.map(a => profileFor(a.source).name);
   const claims = [...(frame.claims || [])].sort((a, b) => Object.keys(b.support).length - Object.keys(a.support).length);
   return <div className="cross-view">
+    <ReadList list={list} onRead={onRead} />
+    <div className="cross-layout">
+    <CoverageMap list={list} claims={claims} frame={frame} />
+    <div className="cross-main">
     <h3>Quién informa qué</h3>
     {!claims.length && <p>No se pudo verificar ningún dato con citas.</p>}
     <ul className="cross-claims">{claims.map((c, k) => {
       const have = Object.keys(c.support).map(Number);
-      return <li key={k}><details><summary>{c.claim}
-        <span>{have.length === list.length ? <b>Todos</b> : names.map((name, n) => <b key={n} className={have.includes(n) ? '' : 'off'}>{name}</b>)}</span></summary>
-        {have.map(n => <blockquote key={n}><strong>{names[n]}:</strong> “{c.support[n]}”</blockquote>)}
+      const kind = have.length === list.length ? 'Todos' : have.length === 1 ? `Solo ${names[have[0]]}` : null;
+      return <li key={k} id={`claim-${k}`}><details><summary><span className="cross-n">{k + 1}</span>{c.claim}
+        <span>{kind ? <b>{kind}</b> : names.map((name, n) => <b key={n} className={have.includes(n) ? '' : 'off'}>{name}</b>)}</span></summary>
+        {have.map(n => <blockquote key={n}><strong><a href={list[n].link} target="_blank" rel="noreferrer">{names[n]} ↗</a>:</strong> “{c.support[n]}”</blockquote>)}
       </details></li>;
     })}</ul>
     <p><small>Tocá un dato para ver las citas. Un medio atenuado significa que no se encontró el dato en el texto leído de esa nota.</small></p>
@@ -78,6 +146,8 @@ export function Framing({ articles }) {
       </article>;
     })}</div>
     <p><small>Los datos con cita están verificados contra el texto leído; el encuadre es una interpretación automática. Si una nota está bloqueada o es paga, se usa solo su resumen.</small></p>
+    </div>
+    </div>
   </div>;
 }
 

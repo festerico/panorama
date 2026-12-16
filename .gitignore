@@ -5,3 +5,4 @@ dist/
 .env.local
 .DS_Store
 tests/.cv.mjs
+tests/.app.mjs
