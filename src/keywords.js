@@ -1,4 +1,4 @@
-// Búsqueda por tema o palabra, con términos equivalentes en varios idiomas, y favoritos guardados en el navegador.
+// Búsqueda por tema o palabra, con términos equivalentes en varios idiomas. Los favoritos se guardan en followStore.js.
 export const norm = v => String(v || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const escape = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
 
@@ -12,12 +12,6 @@ export function makeMatcher(terms) {
 export const articleText = a => `${a.title} ${String(a.summary || '').slice(0, 300)}`;
 export const matchArticles = (articles, terms) => { const m = makeMatcher(terms); return articles.filter(a => m(articleText(a))); };
 export const matchGroup = (group, terms) => { const m = makeMatcher(terms); return m(group.title) || group.articles.some(a => m(articleText(a))); };
-
-const KEY = 'panorama:palabras';
-export function loadKeywords() {
-  try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v.filter(k => k && k.label && Array.isArray(k.terms)) : []; } catch { return []; }
-}
-export function saveKeywords(list) { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* sin almacenamiento */ } }
 
 export async function expandTerm(label) {
   const key = 'panorama:exp:' + norm(label);

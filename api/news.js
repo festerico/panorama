@@ -60,19 +60,47 @@ const directFeeds = [
 // No se atribuyen resultados de Google News a Reuters/AP sin poder comprobar
 // el editor original. La pluralidad se calcula solo con fuentes identificadas.
 
+// Cada tema tiene palabras claras (`terms`) y palabras ambiguas (`weak`). Una palabra clara alcanza para clasificar;
+// las ambiguas ("estudio", "espacio", "actor") valen la mitad y hacen falta al menos dos. Así "un gran estudio de cine"
+// no termina en Ciencia, y lo que no encaja en ningún tema queda en "Otros temas" en vez de forzarse.
 const topicRules = [
-  { id: 'war', label: 'Guerras y conflictos', terms: ['war','warfare','conflict','ceasefire','missile','military','army','troops','invasion','attack','hostage','gaza','ukraine','russia','iran','israel','sudan','syria','yemen','hezbollah','hamas','drone','bombing','fighting','peace talks','guerra','conflicto','alto el fuego','misil','militar','ejército','tropas','invasión','ataque','rehén','ucrania','rusia','irán','israel','sudán','siria','yemen','bombardeo','combates'] },
-  { id: 'politics', label: 'Política y diplomacia', terms: ['election','president','government','parliament','congress','minister','diplomacy','sanction','policy','vote','campaign','court','supreme court','political','democracy','opposition','summit','elections','elección','presidente','gobierno','parlamento','congreso','ministro','diplomacia','sanción','política','voto','campaña','justicia','tribunal','democracia','oposición','cumbre'] },
-  { id: 'geopolitics', label: 'Geopolítica', terms: ['geopolitics','geopolítica','sanctions','sanciones','tariff','aranceles','nato','otan','brics','summit','cumbre','foreign policy','política exterior','sovereignty','soberanía','trade war','guerra comercial','alliance','nuclear deal'] },
-  { id: 'economy', label: 'Economía y mercados', terms: ['economy','economic','inflation','interest rate','central bank','stock market','markets','trade','tariff','debt','gdp','recession','unemployment','finance','bank','currency','dollar','peso','economía','inflación','tasa de interés','banco central','bolsa','mercados','comercio','arancel','deuda','recesión','desempleo','finanzas','moneda','dólar'] },
-  { id: 'technology', label: 'Tecnología', terms: ['technology','artificial intelligence',' AI ','software','cybersecurity','semiconductor','chipmaker','social media','platform','robot','data breach','tech company','tecnología','inteligencia artificial','software','ciberseguridad','semiconductor','microchip','redes sociales','plataforma','robot','filtración de datos'] },
-  { id: 'science', label: 'Ciencia y espacio', terms: ['science','scientist','research','study finds','discovery','nasa','space','astronomy','physics','biology','genome','experiment','scientific','ciencia','científico','investigación','estudio','descubrimiento','espacio','astronomía','física','biología','genoma','experimento'] },
-  { id: 'climate', label: 'Clima y medioambiente', terms: ['climate','global warming','emissions','carbon','biodiversity','wildfire','drought','flood','storm','hurricane','earthquake','environment','pollution','renewable','clima','calentamiento global','emisiones','carbono','biodiversidad','incendio forestal','sequía','inundación','tormenta','huracán','terremoto','medioambiente','contaminación','renovable'] },
-  { id: 'energy', label: 'Energía y recursos', terms: ['oil','gas','energy','electricity','nuclear power','solar power','wind power','opec','pipeline','fuel','petroleum','mining','lithium','petróleo','gas','energía','electricidad','energía nuclear','energía solar','energía eólica','oleoducto','combustible','minería','litio'] },
-  { id: 'health', label: 'Salud', terms: ['health','hospital','medicine','medical','disease','virus','vaccine','pandemic','outbreak','public health','salud','hospital','medicina','médico','enfermedad','virus','vacuna','pandemia','brote','oms','salud pública'] },
-  { id: 'society', label: 'Sociedad y derechos', terms: ['society','social','human rights','protest','migration','immigration','refugee','education','school','crime','labor','workers','women','inequality','sociedad','social','derechos humanos','protesta','migración','inmigración','refugiado','educación','escuela','delito','trabajo','trabajadores','mujeres','desigualdad'] },
-  { id: 'sports', label: 'Deportes', terms: ['football','soccer','tennis','basketball','formula 1','f1','olympic','world cup','champions league','fútbol','tenis','básquet','baloncesto','mundial','juegos olímpicos'] },
-  { id: 'other', label: 'Otros temas', terms: [] }
+  { id: 'war', label: 'Guerras y conflictos',
+    terms: ['war','warfare','ceasefire','missile','troops','invasion','hostage','gaza','ukraine','hezbollah','hamas','bombing','peace talks','guerra','alto el fuego','misil','tropas','invasión','rehén','ucrania','bombardeo'],
+    weak: ['conflict','conflicto','military','militar','army','ejército','attack','ataque','drone','dron','fighting','combates','russia','rusia','iran','irán','israel','sudan','sudán','syria','siria','yemen'] },
+  { id: 'politics', label: 'Política y diplomacia',
+    terms: ['election','elections','parliament','congress','minister','diplomacy','supreme court','democracy','opposition','elección','elecciones','parlamento','congreso','ministro','diplomacia','democracia','oposición','corte suprema'],
+    weak: ['president','presidente','government','gobierno','policy','political','política','vote','voto','campaign','campaña','court','tribunal','justicia','summit','cumbre','sanction','sanción'] },
+  { id: 'geopolitics', label: 'Geopolítica',
+    terms: ['geopolitics','geopolítica','sanctions','sanciones','nato','otan','brics','foreign policy','política exterior','sovereignty','soberanía','trade war','guerra comercial','nuclear deal'],
+    weak: ['tariff','aranceles','summit','cumbre','alliance','alianza'] },
+  { id: 'economy', label: 'Economía y mercados',
+    terms: ['economy','economic','inflation','interest rate','central bank','stock market','gdp','recession','unemployment','economía','inflación','tasa de interés','banco central','bolsa','recesión','desempleo','riesgo país','pbi'],
+    weak: ['markets','mercados','trade','comercio','tariff','arancel','debt','deuda','finance','finanzas','bank','banco','currency','moneda','dollar','dólar','peso'] },
+  { id: 'technology', label: 'Tecnología',
+    terms: ['technology','artificial intelligence',' AI ','software','cybersecurity','semiconductor','chipmaker','data breach','tech company','tecnología','inteligencia artificial','ciberseguridad','microchip','filtración de datos','smartphone','chatgpt','openai'],
+    weak: ['platform','plataforma','robot','social media','redes sociales','app','aplicación'] },
+  { id: 'science', label: 'Ciencia y espacio',
+    terms: ['science','scientist','scientists','scientific','ciencia','científico','científicos','nasa','astronomy','astronomía','biology','biología','genome','genoma','study finds','scientific study','estudio científico','telescope','telescopio','asteroid','asteroide','rocket launch','satellite','satélite','spacecraft','nave espacial','cohete'],
+    weak: ['research','researchers','investigación','investigadores','study','estudio','discovery','descubrimiento','space','espacio','physics','física','experiment','experimento'] },
+  { id: 'climate', label: 'Clima y medioambiente',
+    terms: ['climate','global warming','emissions','biodiversity','wildfire','drought','hurricane','earthquake','clima','calentamiento global','emisiones','biodiversidad','incendio forestal','sequía','huracán','terremoto','cambio climático'],
+    weak: ['storm','tormenta','flood','inundación','environment','medioambiente','carbon','carbono','pollution','contaminación','renewable','renovable'] },
+  { id: 'energy', label: 'Energía y recursos',
+    terms: ['opec','petroleum','petróleo','lithium','litio','nuclear power','solar power','wind power','energía nuclear','energía solar','energía eólica','oleoducto','electricity','electricidad','vaca muerta'],
+    weak: ['oil','gas','energy','energía','fuel','combustible','pipeline','mining','minería'] },
+  { id: 'health', label: 'Salud',
+    terms: ['vaccine','vacuna','pandemic','pandemia','outbreak','brote','public health','salud pública','oms','disease','enfermedad'],
+    weak: ['health','salud','hospital','medicine','medicina','medical','médico','virus'] },
+  { id: 'society', label: 'Sociedad y derechos',
+    terms: ['human rights','derechos humanos','protest','protesta','migration','migración','immigration','inmigración','refugee','refugiado','inequality','desigualdad'],
+    weak: ['society','sociedad','social','education','educación','school','escuela','crime','delito','labor','trabajo','workers','trabajadores','women','mujeres'] },
+  { id: 'sports', label: 'Deportes',
+    terms: ['football','soccer','tennis','basketball','formula 1','f1','olympic','world cup','champions league','fútbol','tenis','básquet','baloncesto','mundial','juegos olímpicos','rugby','nba','nfl','fifa','premier league','copa libertadores','gol','goles','torneo'],
+    weak: ['liga','copa','partido','match','equipo','team'] },
+  { id: 'entertainment', label: 'Espectáculos y cultura',
+    terms: ['película','películas','cine','estreno','rodaje','óscar','oscar','grammy','cantante','álbum','concierto','celebridad','famosos','hollywood','netflix','disney','marvel','hbo','batman','x men','movie','movies','film','box office','celebrity','singer','album','cumbia','streaming','serie de televisión','festival de cine'],
+    weak: ['actor','actores','actriz','actress','actors','serie','series','música','music','banda','band','concert','teatro','cultura','show','libro','novela','gira','tour'] },
+  { id: 'other', label: 'Otros temas', terms: [], weak: [] }
 ];
 
 const cleanText = (value = '') => String(value)
@@ -93,12 +121,16 @@ const aliases = { 'Brasil':['brazil'], 'Estados Unidos':['united states','eua','
 // Los puntajes son heurísticos y se exponen para poder auditar la decisión.
 function classifyTopic(title = '', summary = '') {
   const text = ` ${words(`${title} ${summary}`)} `;
+  const found = term => ['', 's', 'es'].some(end => text.includes(` ${words(term)}${end} `));
   const ranked = topicRules.filter(rule => rule.id !== 'other').map(rule => {
-    const hits = rule.terms.filter(term => ['', 's', 'es'].some(end => text.includes(` ${words(term)}${end} `)));
-    const score = hits.reduce((total, term) => total + (term.trim().includes(' ') ? 2 : 1), 0);
-    return { id: rule.id, label: rule.label, score, matchedTerms: hits.slice(0, 8) };
-  }).filter(item => item.score > 0).sort((a,b) => b.score-a.score);
-  const selected = ranked.filter((item, index) => item.score >= 2 || (index === 0 && item.score >= 1)).slice(0, 3);
+    const hits = rule.terms.filter(found);
+    const weakHits = (rule.weak || []).filter(found);
+    // Clara: 1 punto (2 si tiene varias palabras). Ambigua: medio punto.
+    const score = hits.reduce((total, term) => total + (term.trim().includes(' ') ? 2 : 1), 0) + weakHits.length * 0.5;
+    return { id: rule.id, label: rule.label, score, matchedTerms: [...hits, ...weakHits].slice(0, 8) };
+  }).filter(item => item.score >= 1).sort((a,b) => b.score-a.score);
+  // El tema principal necesita al menos 1 punto; los secundarios, 2.
+  const selected = ranked.filter((item, index) => item.score >= 2 || index === 0).slice(0, 3);
   const primary = selected[0] || { id:'other', label:'Otros temas', score:0, matchedTerms:[] };
   return {
     topic: primary.id,

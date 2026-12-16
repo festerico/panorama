@@ -6,3 +6,5 @@ dist/
 .DS_Store
 tests/.cv.mjs
 tests/.app.mjs
+tests/.sp.mjs
+tests/.rf.mjs

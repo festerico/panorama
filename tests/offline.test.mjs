@@ -67,3 +67,18 @@ test('identidad: cada ícono referenciado existe y el viejo ya no está', async 
   for (const r of refs) assert.ok(existsSync(new URL('../public' + r, import.meta.url)), `falta public${r}`);
   assert.ok(!existsSync(new URL('../public/favicon.svg', import.meta.url)), 'el ícono anterior no debe quedar publicado');
 });
+
+test('temas: espectáculos no cae en ciencia por palabras ambiguas ("estudio", "espacio")', () => {
+  const t = (title, summary = '') => classifyTopic(title, summary).topic;
+  // Casos reales de la captura que motivó el cambio.
+  assert.equal(t('Scarlett Johansson y Adam Driver contaron por qué aceptaron “The Batman” y “X-Men”', 'Los dos actores, que se reencuentran en “Paper Tiger”, hablaron de sus papeles secretos y del consejo que darían a quien firma su primer contrato con un gran estudio'), 'entertainment');
+  assert.equal(t('Sony retrasó hasta fines de 2027 el rodaje de la película de Spider-Man'), 'entertainment');
+  assert.notEqual(t('Thomas Noguchi, el médico que estudió las muertes más mediáticas de Estados Unidos', 'Entre sus casos más reconocidos estuvo Marilyn Monroe, Sharon Tate, Robert F. Kennedy y Natalie Wood; su carrera estuvo marcada por un ascenso meteórico'), 'science');
+  // La ciencia de verdad sigue siendo ciencia.
+  assert.equal(t('La NASA lanzó un telescopio para estudiar exoplanetas'), 'science');
+  assert.equal(t('Scientists discover a new species in the deep ocean'), 'science');
+  // Una palabra ambigua sola no alcanza; dos sí.
+  assert.equal(t('Un estudio sobre las calles de Rosario'), 'other');
+  assert.equal(t('Researchers publish new study on a recent discovery'), 'science');
+  assert.equal(t('Cantante peruana lanza su álbum de cumbia'), 'entertainment');
+});
