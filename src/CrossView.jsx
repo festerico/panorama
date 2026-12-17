@@ -1,14 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { coverageStats } from './coverage.js';
 import { timeAgo, timeSpan, fullDate } from './time.js';
-import { expandTerm, matchArticles, matchGroup } from './keywords.js';
-import { useFollows } from './followStore.js';
+import { loadKeywords, saveKeywords, expandTerm, matchArticles, matchGroup } from './keywords.js';
 import { pickConnected } from '../api/_shared.js';
 import { profileFor } from './mediaProfiles';
 
-const spectrumName = { left: 'Izquierda / centroizquierda', center: 'Centro', right: 'Derecha / centroderecha', agency: 'Agencia de noticias', institutional: 'Medio público / institucional', state: 'Medio estatal', unknown: 'Sin clasificar' };
-// Los perfiles usan agency / institutional / state; 'public' se acepta como alias antiguo de institutional.
-const bucket = spectrum => (spectrum === 'public' ? 'institutional' : spectrum || 'unknown');
+const spectrumName = { left: 'Izquierda / centroizquierda', center: 'Centro', right: 'Derecha / centroderecha', public: 'Público', unknown: 'Sin clasificar' };
 
 async function analyze(mode, items) {
   const key = `pan4:${mode}:${items.map(a => a.link || a.title).join('|')}`;
@@ -18,15 +15,19 @@ async function analyze(mode, items) {
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || 'No se pudo analizar.');
   try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); }
-  catch { try { Object.keys(localStorage).filter(k => k.startsWith('pan4:')).forEach(k => localStorage.removeItem(k)); } catch {} }
+  catch { try { Object.keys(localStorage).filter(k => k.startsWith('pan2:')).forEach(k => localStorage.removeItem(k)); } catch {} }
   return data;
 }
 
 const isLocal = a => (a.country || profileFor(a.source).country) === 'Argentina';
-const sides = [['left', 'Izq.', '#c0504d'], ['center', 'Centro', '#8e7cc3'], ['right', 'Der.', '#3d78b8'], ['agency', 'Agencias', '#c58a2b'], ['institutional', 'Públicos', '#4e9a6b'], ['state', 'Estatales', '#7a5c99'], ['unknown', 'Sin clasificar', '#999']];
-const unknownSide = sides[sides.length - 1];
+const sides = [['left', 'Izq.', '#c0504d'], ['center', 'Centro', '#8e7cc3'], ['right', 'Der.', '#3d78b8'], ['public', 'Público', '#4e9a6b'], ['unknown', 'Sin clasificar', '#999']];
 
-const TOPICS = [['politics','Política'],['war','Guerras'],['geopolitics','Geopolítica'],['economy','Economía'],['technology','Tecnología'],['science','Ciencia'],['climate','Clima'],['energy','Energía'],['health','Salud'],['society','Sociedad'],['sports','Deportes'],['entertainment','Espectáculos']];
+const TOPICS = [['politics','Política'],['war','Guerras'],['geopolitics','Geopolítica'],['economy','Economía'],['technology','Tecnología'],['science','Ciencia'],['climate','Clima'],['energy','Energía'],['health','Salud'],['society','Sociedad'],['sports','Deportes']];
+const FAV_KEY = 'panorama:favoritos';
+const loadFavs = () => {
+  try { const v = JSON.parse(localStorage.getItem(FAV_KEY)); if (Array.isArray(v)) return v; } catch {}
+  return ['politics', 'war', 'geopolitics', 'economy', 'technology'];
+};
 const topicsOf = a => (a.topics?.length ? a.topics.map(t => t.id) : [a.topic]);
 // Tema del grupo: el favorito presente en más notas (al menos la mitad).
 const groupTopic = (g, favs) => favs.map(id => [id, g.articles.filter(a => topicsOf(a).includes(id)).length])
@@ -34,20 +35,20 @@ const groupTopic = (g, favs) => favs.map(id => [id, g.articles.filter(a => topic
 
 function Bar({ articles }) {
   const media = [...new Map(articles.map(a => [a.source, profileFor(a.source)])).values()];
-  const parts = sides.map(([k, label, color]) => ({ label, color, n: media.filter(p => bucket(p.spectrum) === k).length })).filter(x => x.n);
+  const parts = sides.map(([k, label, color]) => ({ label, color, n: media.filter(p => (p.spectrum || 'unknown') === k).length })).filter(x => x.n);
   return <>
     <div className="cross-bar" aria-hidden="true">{parts.map(p => <i key={p.label} style={{ flex: p.n, background: p.color }} />)}</div>
     <small>{media.length} medios · {parts.map(p => `${p.label} ${p.n}`).join(' · ')}</small>
   </>;
 }
 
-const order = sides.map(x => x[0]);
-const colorOf = spectrum => (sides.find(x => x[0] === bucket(spectrum)) || unknownSide)[2];
+const order = ['left', 'center', 'right', 'public', 'unknown'];
+const colorOf = spectrum => (sides.find(x => x[0] === spectrum) || sides[4])[2];
 
 function CoverageMap({ list, claims, frame }) {
   const profiles = list.map(a => profileFor(a.source));
   const stats = coverageStats(claims, list.length);
-  const rows = list.map((_, n) => n).sort((a, b) => order.indexOf(bucket(profiles[a].spectrum)) - order.indexOf(bucket(profiles[b].spectrum)));
+  const rows = list.map((_, n) => n).sort((a, b) => order.indexOf(profiles[a].spectrum || 'unknown') - order.indexOf(profiles[b].spectrum || 'unknown'));
   const go = k => { const el = document.getElementById('claim-' + k); if (el) { el.querySelector('details')?.setAttribute('open', ''); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } };
   return <aside className="cross-side" aria-label="Mapa de la cobertura">
     <h3>Mapa de la cobertura</h3>
@@ -65,13 +66,13 @@ function CoverageMap({ list, claims, frame }) {
     <ul className="cross-media-list">{rows.map(n => {
       const m = stats.media[n], t = frame.texts?.[n];
       return <li key={n}>
-        <div className="cross-media-head"><strong>{profiles[n].name}</strong><em style={{ borderColor: colorOf(profiles[n].spectrum) }}>{spectrumName[bucket(profiles[n].spectrum)] || profiles[n].orientation}</em></div>
+        <div className="cross-media-head"><strong>{profiles[n].name}</strong><em style={{ borderColor: colorOf(profiles[n].spectrum) }}>{spectrumName[profiles[n].spectrum] || profiles[n].orientation}</em></div>
         <div className="cross-meter" title={`${m.reported} de ${claims.length} datos`}><i style={{ width: `${Math.round(m.share * 100)}%`, background: colorOf(profiles[n].spectrum) }} /></div>
         <small>{m.reported}/{claims.length} datos{m.exclusive ? ` · ${m.exclusive} solo acá` : ''}{m.missed ? ` · no trae ${m.missed} que la mayoría sí` : ''}</small>
         {t?.focus && <p className="cross-focus"><b>Énfasis:</b> {t.focus}</p>}
       </li>;
     })}</ul>
-    <p className="cross-legend">{sides.filter(x => profiles.some(p => bucket(p.spectrum) === x[0])).map(([k, label, color]) => <span key={k}><i style={{ background: color }} />{label}</span>)}</p>
+    <p className="cross-legend">{sides.filter(x => profiles.some(p => (p.spectrum || 'unknown') === x[0])).map(([k, label, color]) => <span key={k}><i style={{ background: color }} />{label}</span>)}</p>
   </aside>;
 }
 
@@ -92,7 +93,7 @@ function ReadList({ list, onRead }) {
       const p = profileFor(a.source);
       return <li key={a.link || a.title}>
         <span className="cross-read-dot" style={{ background: colorOf(p.spectrum) }} aria-hidden="true" />
-        <div className="cross-read-body"><strong>{p.name}</strong> <small>{spectrumName[bucket(p.spectrum)] || p.orientation}{a.pubDate && <> · <time dateTime={a.pubDate} title={fullDate(a.pubDate)}>{timeAgo(a.pubDate)}</time></>}</small>
+        <div className="cross-read-body"><strong>{p.name}</strong> <small>{spectrumName[p.spectrum] || p.orientation}{a.pubDate && <> · <time dateTime={a.pubDate} title={fullDate(a.pubDate)}>{timeAgo(a.pubDate)}</time></>}</small>
           <a href={a.link} target="_blank" rel="noreferrer">{a.title}</a></div>
         <div className="cross-read-actions">
           {onRead && <button type="button" onClick={() => onRead(a)}>Lectura rápida</button>}
@@ -137,9 +138,9 @@ export function Framing({ articles, onRead }) {
     <h3>Cómo lo presenta cada uno</h3>
     <div className="cross-grid">{list.map((a, n) => {
       const p = profileFor(a.source), t = frame.texts?.[n];
-      const color = colorOf(p.spectrum);
+      const color = (sides.find(x => x[0] === p.spectrum) || sides[4])[2];
       return <article key={a.link || n} className="cross-card" style={{ borderTopColor: color }}>
-        <header><strong>{p.name}</strong><em style={{ borderColor: color }}>{spectrumName[bucket(p.spectrum)] || p.orientation}</em></header>
+        <header><strong>{p.name}</strong><em style={{ borderColor: color }}>{spectrumName[p.spectrum] || p.orientation}</em></header>
         <a href={a.link} target="_blank" rel="noreferrer">{t?.title || a.title} ↗</a>
         {t?.title && t.title !== a.title && <small className="cross-original">{a.title}</small>}
         <small className="cross-depth">{t?.full ? 'Basado en la nota completa' : 'Solo titular y resumen'}</small>
@@ -152,16 +153,17 @@ export function Framing({ articles, onRead }) {
   </div>;
 }
 
-export function CrossView({ articles, loading, error, onOpen, refreshTick = 0 }) {
+export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, onBusy }) {
   const [tab, setTab] = useState('all');
-  const follows = useFollows(); // temas y palabras favoritos: ver src/followStore.js
-  const favs = follows.topics, keywords = follows.keywords;
+  const [favs, setFavs] = useState(loadFavs);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(favs);
   const [onlyFavs, setOnlyFavs] = useState(true);
-  const save = () => { follows.setTopics(draft); setEditing(false); };
+  const save = () => { setFavs(draft); setEditing(false); try { localStorage.setItem(FAV_KEY, JSON.stringify(draft)); } catch {} };
+  const [keywords, setKeywords] = useState(loadKeywords);
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState(null); // { label, terms } de la búsqueda activa
+  const persistKeywords = list => { setKeywords(list); saveKeywords(list); };
   const runSearch = async e => {
     e.preventDefault();
     const label = query.trim();
@@ -170,7 +172,7 @@ export function CrossView({ articles, loading, error, onOpen, refreshTick = 0 })
     const terms = await expandTerm(label);
     setSearch(cur => (cur?.label === label ? { label, terms } : cur));
   };
-  const saveSearch = () => { if (search) follows.addKeyword(search); };
+  const saveSearch = () => { if (search && !keywords.some(k => k.label === search.label)) persistKeywords([...keywords, search]); };
   const [groups, setGroups] = useState(null);
   const [status, setStatus] = useState('Buscando coincidencias entre medios…');
 
@@ -178,22 +180,22 @@ export function CrossView({ articles, loading, error, onOpen, refreshTick = 0 })
   const articlesRef = useRef(articles);
   articlesRef.current = articles;
   const ready = articles.length > 0;
-  const handledTick = useRef(refreshTick);
+  const handledRefresh = useRef(0);
   useEffect(() => {
     if (!ready) return;
-    // Una actualización manual (botón, gesto o regreso a la app) ignora lo guardado y vuelve a agrupar con las noticias nuevas.
-    const manual = refreshTick !== handledTick.current;
-    handledTick.current = refreshTick;
     const lastKey = 'pan3:last:' + favs.join();
+    const force = refreshKey !== handledRefresh.current; // el usuario tocó "Actualizar"
+    handledRefresh.current = refreshKey;
     let last;
-    try { last = manual ? null : JSON.parse(localStorage.getItem(lastKey)); } catch {}
+    if (!force) { try { last = JSON.parse(localStorage.getItem(lastKey)); } catch {} }
     if (last) { setGroups(last.found); setStatus(''); }
     // Una agrupación de menos de 30 minutos se reutiliza sin volver a consultar a Groq.
     if (last && Date.now() - last.at < 18e5) return;
     let alive = true;
+    onBusy?.(true);
     const local = () => {
     const list = pickConnected(articlesRef.current, 90);
-    if (list.length < 2) { setStatus('No hay coincidencias entre medios en las noticias actuales.'); return; }
+    if (list.length < 2) { setStatus('No hay coincidencias entre medios en las noticias actuales.'); onBusy?.(false); return; }
     if (!last) setStatus('Buscando coincidencias entre medios…');
     analyze('group', list).then(data => {
       if (!alive) return;
@@ -202,25 +204,24 @@ export function CrossView({ articles, loading, error, onOpen, refreshTick = 0 })
         .sort((a, b) => b.articles.length - a.articles.length).slice(0, 40);
       try { localStorage.setItem(lastKey, JSON.stringify({ at: Date.now(), found })); } catch {}
       setGroups(found); setStatus(found.length ? '' : 'No se encontraron hechos cubiertos por más de un medio.');
-    }).catch(e => alive && setStatus(e.message));
+    }).catch(e => alive && setStatus(e.message)).finally(() => alive && onBusy?.(false));
     };
     const fromServer = async () => {
       const read = async () => (await fetch('/api/state')).json();
       let state = await read();
       if (state.unavailable) return false;
       if (alive && state.groups) { setGroups(state.groups); setStatus(''); }
-      // En una actualización manual se le pide igual al servidor; él decide si ya está al día (guarda 20 minutos).
-      if (!state.groups || manual || Date.now() - state.at > 18e5) {
+      if (!state.groups || force || Date.now() - state.at > 18e5) {
         if (alive && !state.groups) setStatus('Preparando la primera agrupación…');
-        const r = await fetch('/api/refresh', { method: 'POST' });
+        const r = await fetch('/api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force }) });
         if (r.ok) { state = await read(); if (alive && state.groups) { setGroups(state.groups); setStatus(state.groups.length ? '' : 'No se encontraron hechos cubiertos por más de un medio.'); } }
         else if (!state.groups) return false;
       }
       return true;
     };
-    fromServer().then(ok => { if (!ok && alive) local(); }).catch(() => alive && local());
-    return () => { alive = false; };
-  }, [ready, favs.join(), refreshTick]);
+    fromServer().then(ok => { if (!alive) return; if (ok) onBusy?.(false); else local(); }).catch(() => alive && local());
+    return () => { alive = false; onBusy?.(false); };
+  }, [ready, favs.join(), refreshKey]);
 
   const fitTab = a => tab === 'all' || (tab === 'ar') === isLocal(a);
   const shown = groups?.filter(g => tab === 'all' || (tab === 'ar' ? g.articles.filter(isLocal).length * 2 >= g.articles.length : g.articles.some(a => !isLocal(a))));
@@ -244,11 +245,11 @@ export function CrossView({ articles, loading, error, onOpen, refreshTick = 0 })
     </div>
     <div className="cross-tabs">{[['all', 'Todo'], ['ar', 'Argentina'], ['int', 'Internacional']].map(([id, label]) => chip(label, tab === id, () => setTab(id)))}</div></div>
     {editing && <div className="cross-tabs">{TOPICS.map(([id, label]) => chip(label, draft.includes(id), () => setDraft(draft.includes(id) ? draft.filter(x => x !== id) : [...draft, id])))}{chip('Guardar', false, save)}</div>}
-    {editing && keywords.length > 0 && <div className="cross-tabs"><small>Mis palabras:</small>{keywords.map(k => <button key={k.label} type="button" title="Quitar de favoritos" onClick={() => follows.removeKeyword(k.label)}>{k.label} ×</button>)}</div>}
+    {editing && keywords.length > 0 && <div className="cross-tabs"><small>Mis palabras:</small>{keywords.map(k => <button key={k.label} type="button" title="Quitar de favoritos" onClick={() => persistKeywords(keywords.filter(x => x.label !== k.label))}>{k.label} ×</button>)}</div>}
     {(error || loading || status) && <p role="status">{error || (loading ? 'Reuniendo noticias…' : status)}</p>}
     {search ? block(search, { saved: keywords.some(k => k.label === search.label), onSave: saveSearch, onClose: () => setSearch(null) }) : <>
       {shown?.length > 0 && <div className="cross-lead">{card(shown[0], 0)}</div>}
-      {onlyFavs && keywords.map(k => block(k, { onRemove: () => follows.removeKeyword(k.label), compact: true }))}
+      {onlyFavs && keywords.map(k => block(k, { onRemove: () => persistKeywords(keywords.filter(x => x.label !== k.label)), compact: true }))}
       {shown && !onlyFavs && <div className="cross-list">{shown.slice(1).map((g, i) => card(g, i + 1))}</div>}
       {shown && onlyFavs && TOPICS.filter(([id]) => favs.includes(id)).map(([id, label]) => {
         const list = shown.slice(1).filter(g => (favs.includes(g.topic) ? g.topic : groupTopic(g, favs)) === id);

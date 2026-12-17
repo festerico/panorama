@@ -20,7 +20,9 @@ export default async function handler(req, res) {
   if (!key || !storageConfigured()) return res.status(503).json({ error: 'Falta GROQ_API_KEY o el almacenamiento.' });
   try {
     const current = JSON.parse((await redis('GET', 'panorama:grupos')) || 'null');
-    if (current && Date.now() - current.at < MIN_MS) return res.status(200).json({ skipped: true, at: current.at });
+    // Una actualización pedida a mano acepta datos de hace más de 2 minutos; la automática, de más de 20.
+    const minMs = req.body?.force === true ? 2 * 60 * 1000 : MIN_MS;
+    if (current && Date.now() - current.at < minMs) return res.status(200).json({ skipped: true, at: current.at });
     // Candado para que dos dispositivos no consuman Groq a la vez.
     if (!(await redis('SET', 'panorama:candado', '1', 'NX', 'EX', '120'))) return res.status(200).json({ skipped: true, busy: true });
     const articles = await fetchArticles();

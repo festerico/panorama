@@ -1,20 +1,11 @@
 # Historial
 
 ## 4.12
-- **Actualizar rediseñado.** Era un texto de 12 px en la franja de la fecha, que desaparecía al bajar. Ahora hay una franja bajo el título con "Actualizado hace X min" y un botón grande (ancho completo en el celular), un botón flotante que acompaña al bajar y, en la app instalada, el gesto de deslizar hacia abajo. Dice cuántas notas nuevas llegaron, y avisa en rojo si las noticias están viejas (más de 30 min) o si falló la conexión, con "Reintentar".
-- **Actualizar ahora actualiza de verdad.** Antes solo volvía a pedir las notas: la portada seguía con los mismos hechos hasta recargar la página. Ahora vuelve a agrupar con las noticias nuevas, le pide al servidor que renueve la agrupación compartida (él decide si ya está al día) y salta la caché de 10 minutos de `/api/news`.
-- **La app se actualiza sola al volver a abrirla** si las noticias tienen más de 10 minutos (también al recuperar la conexión).
-- **App instalada:** `viewport-fit=cover` y márgenes de zona segura (barra de estado, muesca, barra de inicio) para que nada quede fuera de pantalla; metadatos para iOS; sin rebote que compita con el gesto.
-- **Menú del celular en una sola fila.** Ocupaba cuatro y, al estar fijo arriba, tapaba cerca del 20% de la pantalla al leer.
-- La versión del pie de página sale de `package.json`.
-- Pruebas nuevas: botón, portada, gesto, botón flotante, actualización al volver y estados de error (44 en total).
+- Lectura rápida rehecha: muestra el texto de la nota (leído por el servidor), con tiempo de lectura y traducción al español a pedido; los datos del medio quedan en una línea y la ficha completa, plegada.
 
 ## 4.11
-- Temas: nueva categoría "Espectáculos y cultura". Las palabras ambiguas ("estudio", "espacio", "actor", "presidente"…) valen la mitad y hacen falta dos; antes bastaba una y notas de cine terminaban en Ciencia. Lo que no encaja queda en "Otros temas".
-- Todas las notas: cuando varias notas comparten hora (feeds que sellan todo junto) se alternan entre medios, y las fechas futuras o rotas ya no desordenan el listado. Además, el buscador ignora tildes y mayúsculas.
-- Barra de orientación: ahora cuenta agencias, medios públicos y estatales (antes no sumaban y el total no cerraba). Se corrigió la confianza "media" de 5 fichas, que se mostraba como "Sin evaluar", y la limpieza de caché que apuntaba a un prefijo viejo (`pan2:`).
-- Favoritos preparados para base de datos: `src/followStore.js` (contrato `read`/`write`, fusión de copias, identificador de dispositivo), endpoint reservado `api/follows.js` y guía en `docs/DB.md`. Lo que los lectores ya tenían guardado se conserva.
-- Pruebas nuevas: orden del listado, favoritos, clasificación de temas y barra de orientación (36 en total).
+- "Actualizar" rediseñado: botón principal fijo en la barra de navegación (con la hora de la última actualización y aviso de "desactualizado" pasada una hora) y botón flotante en el celular, con área segura para la app instalada.
+- Actualizar ahora trae notas sin la copia del servidor, vuelve a agrupar y avisa cuántas notas nuevas hay.
 
 ## 4.10
 - Fechas: cada hecho y cada nota muestran cuánto hace que se publicaron; las coberturas de más de 48 h se marcan como antiguas.
@@ -27,7 +18,7 @@
 - Se eliminó la agrupación por similitud del servidor, las vistas de lecturas ausentes, comparador y tendencias, y el modo "por hechos" del listado.
 - Estilo editorial en todas las vistas; identidad (P dorada); pruebas automáticas.
 
-# Versiones 2.x
+# Historial de cambios
 
 ## 2.1.0 — Traducción al español con redundancia
 - Se incorpora una pasarela de traducción con dos motores autoalojados: Argos Translate como primario y M2M100 418M como respaldo.

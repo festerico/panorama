@@ -6,6 +6,9 @@
     "api/analyze.js": {
       "maxDuration": 60
     },
+    "api/article.js": {
+      "maxDuration": 15
+    },
     "api/refresh.js": {
       "maxDuration": 60
     },

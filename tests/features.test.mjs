@@ -59,3 +59,22 @@ test('una palabra rara compartida alcanza para conectar notas de dos medios', ()
   const out = connectedBatches([a, b], { size: 10 });
   assert.equal(out.length, 1);
 });
+
+test('lectura rápida (servidor): devuelve los párrafos, avisa si no hay texto y rechaza direcciones inseguras', async () => {
+  const { default: articleHandler } = await import('../api/article.js');
+  const p = 'Párrafo largo con información relevante sobre el hecho, que supera el mínimo de sesenta caracteres por mucho margen.';
+  const html = `<article>${[1, 2, 3, 4].map(n => `<p>${p} Número ${n}.</p>`).join('')}</article>`;
+  const real = globalThis.fetch;
+  globalThis.fetch = async url => (String(url).includes('vacia')
+    ? { ok: true, status: 200, headers: { get: () => 'text/html' }, text: async () => '<article><p>corto</p></article>' }
+    : { ok: true, status: 200, headers: { get: () => 'text/html' }, text: async () => html });
+  const call = async url => { let out; await articleHandler({ method: 'GET', query: { url } }, { setHeader() {}, status(c) { this.c = c; return this; }, json(d) { out = { c: this.c, ...d }; } }); return out; };
+  try {
+    const good = await call('https://medio.example/nota');
+    assert.equal(good.c, 200); assert.equal(good.ok, true); assert.equal(good.paragraphs.length, 4);
+    assert.equal((await call('https://medio.example/vacia')).ok, false);
+    assert.equal((await call('http://medio.example/nota')).c, 400);
+    assert.equal((await call('no es una dirección')).c, 400);
+    assert.equal((await call('https://127.0.0.1/admin')).ok, false, 'no visita direcciones internas');
+  } finally { globalThis.fetch = real; }
+});
