@@ -164,7 +164,7 @@
 .cross-lead .cross-story{border:0}
 .app-shell .cross-lead .cross-story>button{text-align:center;font-size:clamp(28px,4.5vw,46px);line-height:1.15}
 .cross-lead .cross-bar{margin-left:auto;margin-right:auto}
-.cross-media{font-size:13px;color:var(--muted);margin:8px 0 2px}
+.cross-media{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:13px;color:var(--muted);margin:8px 0 2px}
 .cross-story small{color:var(--muted);font-size:11px}
 .cross-story .cross-bar{height:3px;max-width:180px}
 .app-shell .detail-modal{background:var(--paper);border-radius:2px}
@@ -411,8 +411,8 @@
 .cross-more{border:1px solid var(--ink);background:none;color:var(--ink);padding:9px 18px;font:inherit;font-size:12px;text-transform:uppercase;letter-spacing:.1em;cursor:pointer;margin:6px 0 16px}.cross-more:hover{background:var(--ink);color:var(--paper)}
 
 /* Íconos de los medios: sin recuadros; el color de la orientación va en el aro del ícono */
-.mm{display:inline-grid;place-items:center;flex:none;border:2px solid #999;border-radius:50%;background:#fff;overflow:hidden;vertical-align:middle}
-.mm img{width:100%;height:100%;object-fit:cover;display:block}
+.mm{display:inline-grid;place-items:center;flex:none;box-sizing:border-box;border:1.5px solid #999;border-radius:50%;background:#fff;overflow:hidden;vertical-align:middle;padding:1px}
+.mm img{width:100%;height:100%;object-fit:contain;border-radius:50%;display:block}
 .mm b{font-family:var(--serif);color:var(--ink);line-height:1}
 .outlet{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;max-width:100%}
 .outlet-name{overflow:hidden;text-overflow:ellipsis}.outlet-name.strong{font-weight:700}
@@ -422,3 +422,7 @@
 .cross-minute li{margin:6px 0}.cross-minute .outlet{margin-right:4px}
 .cross-media .cm{display:inline-flex;align-items:center;gap:6px}
 .cross-read-body .outlet{margin-right:4px}
+
+.cross-lead .cross-media{justify-content:center}
+.cross-media .cm{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+@media (max-width:760px){.cross-lead .cross-media{justify-content:flex-start}}

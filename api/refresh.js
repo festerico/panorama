@@ -3,7 +3,7 @@ import newsHandler from './news.js';
 import { pickModel, askJson, GROUP_SYSTEM, groupUser, readGroups, connectedBatches, neutralizeTitles, mergeRecent, groupBriefs, redis, storageConfigured } from './_shared.js';
 
 const MIN_MS = 20 * 60 * 1000;
-const fields = ({ title, summary, link, source, country, language, pubDate, topics, topic }) => ({ title, summary: String(summary || '').slice(0, 400), link, source, country, language, pubDate, topics, topic });
+const fields = ({ title, summary, link, source, country, language, pubDate, topics, topic, entities }) => ({ title, summary: String(summary || '').slice(0, 400), link, source, country, language, pubDate, topics, topic, entities: (entities || []).map(e => ({ name: e.name })) });
 
 async function fetchArticles() {
   let data;

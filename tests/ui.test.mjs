@@ -182,3 +182,24 @@ test('orden de la portada: un hecho muy cubierto pero viejo no tapa a uno recien
   await tick(); await tick();
   assert.match(el.querySelector('.cross-lead').textContent, /Hecho de hoy con cuatro medios/);
 });
+
+test('portada: la pestaña Argentina muestra hechos sobre Argentina y Internacional el resto, sin importar de qué país es el medio', async () => {
+  localStorage.clear();
+  const at = h => new Date(Date.now() - h * 36e5).toISOString();
+  const note = (source, title, entities) => ({ ...art(source, title), entities, pubDate: at(1) });
+  const groups = [
+    { title: 'Milei firma un decreto sobre importaciones', topic: 'politics', articles: [note('Clarín', 'Milei firmó el decreto', []), note('Página/12', 'Decreto de Milei', []), note('The Guardian', 'Milei signs decree', [])] },
+    { title: 'Terremoto en el noroeste de China', topic: 'politics', articles: [note('Clarín', 'Sismo en China', [{ name: 'China' }]), note('La Nación', 'Terremoto en China', [{ name: 'China' }]), note('Infobae', 'Sismo en China deja muertos', [{ name: 'China' }])] }
+  ];
+  globalThis.fetch = async url => ({ ok: true, json: async () => (String(url).includes('/api/state') ? { at: Date.now(), groups } : {}) });
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const view = createRoot(el);
+  await React.act(async () => view.render(React.createElement(CrossView, { articles: [art('Clarín', 'x')], loading: false, error: '', onOpen() {} })));
+  await tick(); await tick();
+  const visible = () => [...el.querySelectorAll('.cross-story button')].map(b => b.textContent);
+  const press = async label => React.act(async () => [...el.querySelectorAll('.cross-tabs button')].find(b => b.textContent === label).click());
+  await React.act(async () => [...el.querySelectorAll('.cross-tabs button')].find(b => b.textContent === 'Todos los temas').click());
+  await press('Todo'); assert.equal(visible().length, 2);
+  await press('Argentina'); assert.deepEqual(visible(), ['Milei firma un decreto sobre importaciones']);
+  await press('Internacional'); assert.deepEqual(visible(), ['Terremoto en el noroeste de China']);
+});

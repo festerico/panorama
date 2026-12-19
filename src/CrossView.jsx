@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { coverageStats } from './coverage.js';
+import { aboutArgentina, groupAboutArgentina } from './argentina.js';
 import { MediaMark, OutletTag, spectrumColor } from './MediaMark.jsx';
 import { timeAgo, timeSpan, fullDate } from './time.js';
 import { loadKeywords, saveKeywords, expandTerm, matchArticles, matchGroup } from './keywords.js';
@@ -23,7 +24,6 @@ async function analyze(mode, items) {
   return data;
 }
 
-const isLocal = a => (a.country || profileFor(a.source).country) === 'Argentina';
 const sides = [['left', 'Izq.', spectrumColor('left')], ['center', 'Centro', spectrumColor('center')], ['right', 'Der.', spectrumColor('right')], ['public', 'Público', spectrumColor('public')], ['unknown', 'Sin clasificar', spectrumColor('unknown')]];
 
 const TOPICS = [['politics','Política'],['war','Guerras'],['geopolitics','Geopolítica'],['economy','Economía'],['technology','Tecnología'],['science','Ciencia'],['climate','Clima'],['energy','Energía'],['health','Salud'],['society','Sociedad'],['sports','Deportes']];
@@ -253,9 +253,10 @@ export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, on
     return () => { alive = false; onBusy?.(false); };
   }, [ready, favs.join(), refreshKey]);
 
-  const fitTab = a => tab === 'all' || (tab === 'ar') === isLocal(a);
+  const fitTab = a => tab === 'all' || (tab === 'ar') === aboutArgentina(a);
+  const fitGroup = g => tab === 'all' || (tab === 'ar') === groupAboutArgentina(g);
   const sortedGroups = groups && [...groups].sort((a, b) => groupScore(b) - groupScore(a));
-  const shown = sortedGroups?.filter(g => tab === 'all' || (tab === 'ar' ? g.articles.filter(isLocal).length * 2 >= g.articles.length : g.articles.some(a => !isLocal(a))));
+  const shown = sortedGroups?.filter(fitGroup);
   const leadAt = shown ? Math.max(0, shown.findIndex(g => outletCount(g) >= MIN_OUTLETS)) : 0;
   const lead = shown?.[leadAt];
   const rest = shown ? shown.filter((_, i) => i !== leadAt) : [];
@@ -266,14 +267,14 @@ export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, on
   }, [lead?.title]);
   const card = (g, i) => <article key={g.title + i} className="cross-story">
     <button type="button" onClick={() => onOpen({ title: g.title, articles: g.articles, topicLabel: 'Cobertura comparada' })}>{g.title}</button>
-    <p className="cross-media">{[...new Map(g.articles.map(a => [profileFor(a.source).name, profileFor(a.source)])).values()].map(p => <span key={p.name} className="cm"><MediaMark name={p.name} size={16} />{p.name}</span>)}</p>
+    <p className="cross-media">{[...new Map(g.articles.map(a => [profileFor(a.source).name, profileFor(a.source)])).values()].map(p => <span key={p.name} className="cm"><MediaMark name={p.name} size={20} />{p.name}</span>)}</p>
     <GroupTime articles={g.articles} />
     {g.brief && <div className="cross-brief"><p><b>En común:</b> {g.brief.common}</p>{g.brief.differ && <p><b>Difieren:</b> {g.brief.differ}</p>}</div>}
     {outletCount(g) < MIN_OUTLETS && <p className="cross-limited">Cobertura limitada: {outletCount(g)} medios, la comparación es parcial.</p>}
     <Bar articles={g.articles} />
   </article>;
   const chip = (label, active, onClick) => <button key={label} type="button" aria-pressed={active} onClick={onClick}>{label}</button>;
-  const block = (k, extra) => <KeywordBlock key={k.label} label={k.label} terms={k.terms} articles={articles} groups={groups} fitTab={fitTab} tab={tab} card={card} {...extra} />;
+  const block = (k, extra) => <KeywordBlock key={k.label} label={k.label} terms={k.terms} articles={articles} groups={groups} fitTab={fitTab} fitGroup={fitGroup} card={card} {...extra} />;
   return <section className="cross-view">
     <form className="cross-search" role="search" onSubmit={runSearch}>
       <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar un tema o palabra: inteligencia artificial, aranceles, Milei…" aria-label="Buscar un tema o palabra" />
@@ -318,13 +319,13 @@ function GroupTime({ articles }) {
 function LooseNote({ a }) {
   return <article className="cross-story">
     <a href={a.link} target="_blank" rel="noreferrer">{a.title} ↗</a>
-    <p className="cross-media"><span className="cm"><MediaMark name={profileFor(a.source).name} size={16} />{profileFor(a.source).name}</span>{a.pubDate && <> · <time dateTime={a.pubDate} title={fullDate(a.pubDate)}>{timeAgo(a.pubDate)}</time></>}</p>
+    <p className="cross-media"><span className="cm"><MediaMark name={profileFor(a.source).name} size={20} />{profileFor(a.source).name}</span>{a.pubDate && <> · <time dateTime={a.pubDate} title={fullDate(a.pubDate)}>{timeAgo(a.pubDate)}</time></>}</p>
   </article>;
 }
 
 // Resultados de una palabra o tema: hechos ya comparados, hechos nuevos agrupados al momento y notas sueltas.
-function KeywordBlock({ label, terms, articles, groups, fitTab, tab, card, saved, onSave, onRemove, onClose, compact }) {
-  const matchedGroups = (groups || []).filter(g => matchGroup(g, terms) && (tab === 'all' || g.articles.some(fitTab)));
+function KeywordBlock({ label, terms, articles, groups, fitTab, fitGroup, card, saved, onSave, onRemove, onClose, compact }) {
+  const matchedGroups = (groups || []).filter(g => matchGroup(g, terms) && fitGroup(g));
   const inGroups = new Set(matchedGroups.flatMap(g => g.articles.map(a => a.link || a.title)));
   const loose = matchArticles(articles, terms).filter(a => !inGroups.has(a.link || a.title) && fitTab(a))
     .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));

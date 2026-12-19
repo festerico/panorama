@@ -82,3 +82,15 @@ test('capas: las ventanas de lectura quedan por encima de cualquier barra fija',
   for (const b of bars) assert.ok(modal > z[b], `${b} (${z[b]}) no puede quedar sobre las ventanas (${modal})`);
   assert.ok(z['.toast'] > modal, 'el aviso se ve incluso con una ventana abierta');
 });
+
+test('estilos: la fila de medios tiene separación propia y los íconos un tamaño mínimo legible', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const rule = sel => [...css.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].filter(m => m[1].trim().split('\n').pop().trim() === sel).map(m => m[2]).join(';');
+  assert.match(rule('.cross-media'), /display:flex/, 'sin esto los medios quedan pegados en la compu');
+  assert.match(rule('.cross-media'), /gap:\s*6px 16px/);
+  assert.match(rule('.mm'), /box-sizing:border-box/);
+  assert.match(rule('.mm img'), /object-fit:contain/);
+  const jsx = readFileSync(new URL('../src/CrossView.jsx', import.meta.url), 'utf8');
+  for (const m of jsx.matchAll(/<MediaMark name=\{[^}]+\} size=\{(\d+)\}/g)) assert.ok(Number(m[1]) >= 20, `ícono demasiado chico (${m[1]} px)`);
+});

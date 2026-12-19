@@ -214,3 +214,24 @@ test('íconos: cada logo propio declarado existe, y un solo lugar define los col
   for (const slug of LOCAL_LOGOS) assert.ok(existsSync(new URL(`../public/logos/${slug}.svg`, import.meta.url)), `falta public/logos/${slug}.svg`);
   assert.equal(logoSlug('El País'), 'el-pais'); assert.equal(logoSlug('Página/12'), 'pagina-12');
 });
+
+test('pestaña Argentina: filtra por de qué trata la noticia, no por el país del medio', async () => {
+  const { aboutArgentina, groupAboutArgentina } = await import('../src/argentina.js');
+  const n = (source, title, entities, summary = '') => ({ source, title, summary, entities });
+  assert.ok(aboutArgentina(n('Wired', 'Argentina and the US sign a Technology Prosperity Deal')), 'un medio extranjero que habla de Argentina');
+  assert.ok(aboutArgentina(n('The Guardian', 'Milei cuts spending again')), 'por nombre propio');
+  assert.ok(aboutArgentina(n('BBC Mundo', 'Fuerte alza del peso argentino')), 'peso argentino');
+  assert.ok(aboutArgentina(n('Clarín', 'El Gobierno anunció un nuevo régimen de importaciones', [])), 'medio argentino sin entidades extranjeras: noticia local');
+  assert.ok(!aboutArgentina(n('Clarín', 'Sismo en el noroeste de China deja 61 muertos', [{ name: 'China' }])), 'medio argentino que cuenta algo del exterior');
+  assert.ok(!aboutArgentina(n('La Nación', 'Protestas masivas en Francia', [{ name: 'Francia' }])));
+  assert.ok(!aboutArgentina(n('Clarín', 'Sismo en China')), 'sin entidades no se infiere que sea local');
+  assert.ok(!aboutArgentina(n('The Guardian', 'The vote said no to the proposal', [])), '"said" no es una palabra clave');
+  const world = { title: 'Protestas en Francia por la reforma', articles: ['Clarín', 'La Nación', 'Infobae'].map(s => n(s, 'Francia protesta', [{ name: 'Francia' }])) };
+  assert.equal(groupAboutArgentina(world), false, 'tres diarios argentinos cubriendo un hecho de Francia no son noticias de Argentina');
+  assert.ok(groupAboutArgentina({ title: 'EE. UU. y Argentina firman un acuerdo', articles: [n('Wired', 'US deal', [{ name: 'Estados Unidos' }])] }), 'el título lo dice');
+});
+
+test('titulares de los hechos: siempre en español', async () => {
+  const { GROUP_SYSTEM } = await import('../api/_shared.js');
+  assert.match(GROUP_SYSTEM, /siempre en español/);
+});

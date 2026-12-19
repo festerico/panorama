@@ -1,5 +1,10 @@
 # Historial
 
+## 4.18
+- La pestaña Argentina filtra por de qué trata la noticia y no por el país del medio; Internacional muestra el resto. En "Todas las notas" el filtro de país pasó a llamarse "País del medio".
+- Se corrigió la fila de medios de las tarjetas (sin separación en escritorio) y se agrandaron los íconos.
+- Los titulares de los hechos vuelven a escribirse siempre en español (se había perdido esa instrucción).
+
 ## 4.17
 - Íconos de los medios en lugar de recuadros con el nombre: cada medio lleva su ícono dentro de un aro del color de su orientación. Si el ícono no carga, se muestran las iniciales.
 - Nuevo servicio `/api/logo`, que solo atiende los sitios de la lista de medios y guarda el ícono un mes en la red de entrega.
