@@ -1,6 +1,6 @@
 // Reúne las noticias, las agrupa con Groq y guarda el resultado. Lo dispara la app cuando lo guardado está viejo.
 import newsHandler from './news.js';
-import { pickModel, askJson, GROUP_SYSTEM, groupUser, readGroups, connectedBatches, neutralizeTitles, redis, storageConfigured } from './_shared.js';
+import { pickModel, askJson, GROUP_SYSTEM, groupUser, readGroups, connectedBatches, neutralizeTitles, mergeRecent, groupBriefs, redis, storageConfigured } from './_shared.js';
 
 const MIN_MS = 20 * 60 * 1000;
 const fields = ({ title, summary, link, source, country, language, pubDate, topics, topic }) => ({ title, summary: String(summary || '').slice(0, 400), link, source, country, language, pubDate, topics, topic });
@@ -14,6 +14,7 @@ async function fetchArticles() {
 }
 
 export default async function handler(req, res) {
+  const t0 = Date.now(); // la función dispone de 60 s en total: noticias, memoria, agrupación y resúmenes
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido.' });
   const key = process.env.GROQ_API_KEY;
@@ -25,17 +26,20 @@ export default async function handler(req, res) {
     if (current && Date.now() - current.at < minMs) return res.status(200).json({ skipped: true, at: current.at });
     // Candado para que dos dispositivos no consuman Groq a la vez.
     if (!(await redis('SET', 'panorama:candado', '1', 'NX', 'EX', '120'))) return res.status(200).json({ skipped: true, busy: true });
-    const articles = await fetchArticles();
+    const fresh = await fetchArticles();
+    // Se agrupa sobre las notas de las últimas 72 horas, no solo sobre lo que trajo esta consulta.
+    let articles = fresh;
+    try { articles = await mergeRecent(fresh); } catch (error) { console.error('mergeRecent', error.message); }
     const model = await pickModel(key);
     const groups = [];
     // Hasta tres consultas, repartidas por tema; se corta si el tiempo se acerca al límite de la función.
-    const started = Date.now();
     for (const list of connectedBatches(articles, { size: 80, maxBatches: 3 })) {
-      if (Date.now() - started > 35000) break;
+      if (Date.now() - t0 > 38000) break;
       const out = await askJson(model, key, GROUP_SYSTEM, groupUser(list));
       for (const g of readGroups(out, list)) groups.push({ title: g.title, topic: g.topic, articles: g.ids.map(i => fields(list[i])) });
     }
     await neutralizeTitles(groups.map(g => Object.assign(g, { headlines: g.articles.map(a => a.title) })), model, key);
+    if (Date.now() - t0 < 46000) await groupBriefs(groups, model, key);
     const found = groups.filter(g => new Set(g.articles.map(a => a.source)).size > 1)
       .sort((a, b) => b.articles.length - a.articles.length).slice(0, 40).map(({ headlines, ...g }) => g);
     const state = { at: Date.now(), model, groups: found };

@@ -7,13 +7,16 @@ import { profileFor } from './mediaProfiles';
 
 const spectrumName = { left: 'Izquierda / centroizquierda', center: 'Centro', right: 'Derecha / centroderecha', public: 'Público', unknown: 'Sin clasificar' };
 
+const validShape = (mode, d) => Boolean(d) && (mode === 'group' ? Array.isArray(d.groups) : mode === 'frame' ? Array.isArray(d.claims) : true);
+
 async function analyze(mode, items) {
   const key = `pan4:${mode}:${items.map(a => a.link || a.title).join('|')}`;
-  try { const saved = JSON.parse(localStorage.getItem(key)); if (saved && Date.now() - saved.at < 864e5) return saved.data; } catch {}
+  try { const saved = JSON.parse(localStorage.getItem(key)); if (saved && Date.now() - saved.at < 864e5 && validShape(mode, saved.data)) return saved.data; } catch {}
   const r = await fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mode, items: items.map(({ title, summary, link }) => ({ title, summary, link })) }) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || 'No se pudo analizar.');
+  if (!validShape(mode, data)) throw new Error('La respuesta del servidor llegó incompleta. Probá de nuevo.');
   try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); }
   catch { try { Object.keys(localStorage).filter(k => k.startsWith('pan2:')).forEach(k => localStorage.removeItem(k)); } catch {} }
   return data;
@@ -45,11 +48,26 @@ function Bar({ articles }) {
 const order = ['left', 'center', 'right', 'public', 'unknown'];
 const colorOf = spectrum => (sides.find(x => x[0] === spectrum) || sides[4])[2];
 
-function CoverageMap({ list, claims, frame }) {
+function OneMinute({ list, claims, frame }) {
+  const names = list.map(a => profileFor(a.source).name);
+  const stats = coverageStats(claims, list.length);
+  const common = claims.filter((_, k) => stats.kinds[k] === 'todos').slice(0, 2);
+  const solo = claims.map((c, k) => ({ c, k })).filter(({ k }) => stats.kinds[k] === 'exclusivo').slice(0, 3);
+  const naming = list.map((_, n) => ({ n, terms: frame.texts?.[n]?.terms })).filter(x => x.terms).slice(0, 4);
+  if (!common.length && !solo.length && !naming.length) return null;
+  return <section className="cross-minute" aria-label="En un minuto">
+    <h3>En un minuto</h3>
+    {common.length > 0 && <p><b>En todos los medios:</b> {common.map(c => c.claim).join(' · ')}</p>}
+    {solo.length > 0 && <><p><b>Lo que informa un solo medio:</b></p><ul>{solo.map(({ c }) => <li key={c.claim}><span className="who">{names[Number(Object.keys(c.support)[0])]}</span> {c.claim}</li>)}</ul></>}
+    {naming.length > 0 && <><p><b>Cómo lo nombran</b> <small>(interpretación automática)</small></p><ul>{naming.map(({ n, terms }) => <li key={n}><span className="who">{names[n]}</span> {terms}</li>)}</ul></>}
+  </section>;
+}
+
+function CoverageMap({ list, claims, frame, reveal }) {
   const profiles = list.map(a => profileFor(a.source));
   const stats = coverageStats(claims, list.length);
   const rows = list.map((_, n) => n).sort((a, b) => order.indexOf(profiles[a].spectrum || 'unknown') - order.indexOf(profiles[b].spectrum || 'unknown'));
-  const go = k => { const el = document.getElementById('claim-' + k); if (el) { el.querySelector('details')?.setAttribute('open', ''); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } };
+  const go = k => { reveal?.(); setTimeout(() => { const el = document.getElementById('claim-' + k); if (el) { el.querySelector('details')?.setAttribute('open', ''); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }, 0); };
   return <aside className="cross-side" aria-label="Mapa de la cobertura">
     <h3>Mapa de la cobertura</h3>
     <p className="cross-sum">{claims.length} datos verificados: <b>{stats.common}</b> en todos los medios, <b>{stats.exclusive}</b> en uno solo.</p>
@@ -107,6 +125,7 @@ function ReadList({ list, onRead }) {
 export function Framing({ articles, onRead }) {
   const [frame, setFrame] = useState(null);
   const [attempt, setAttempt] = useState(0);
+  const [showAll, setShowAll] = useState(false);
   const list = onePerOutlet(articles).slice(0, 8);
   const id = list.map(a => a.link || a.title).join('|');
   useEffect(() => {
@@ -123,11 +142,12 @@ export function Framing({ articles, onRead }) {
     <ReadList list={list} onRead={onRead} />
     {list.length < MIN_OUTLETS && <p className="cross-note">Solo {list.length === 1 ? 'un medio cubrió' : `${list.length} medios cubrieron`} este hecho: la comparación es limitada y no alcanza para hablar de perspectivas.</p>}
     <div className="cross-layout">
-    <CoverageMap list={list} claims={claims} frame={frame} />
+    <CoverageMap list={list} claims={claims} frame={frame} reveal={() => setShowAll(true)} />
     <div className="cross-main">
+    <OneMinute list={list} claims={claims} frame={frame} />
     <h3>Quién informa qué</h3>
     {!claims.length && <p>No se pudo verificar ningún dato con citas.</p>}
-    <ul className="cross-claims">{claims.map((c, k) => {
+    <ul className="cross-claims">{claims.map((c, k) => (showAll || k < 5) && {c, k}).filter(Boolean).map(({ c, k }) => {
       const have = Object.keys(c.support).map(Number);
       const kind = have.length === list.length ? 'Todos' : have.length === 1 ? `Solo ${names[have[0]]}` : null;
       return <li key={k} id={`claim-${k}`}><details><summary><span className="cross-n">{k + 1}</span>{c.claim}
@@ -135,6 +155,7 @@ export function Framing({ articles, onRead }) {
         {have.map(n => <blockquote key={n}><strong><a href={list[n].link} target="_blank" rel="noreferrer">{names[n]} ↗</a>:</strong> “{c.support[n]}”</blockquote>)}
       </details></li>;
     })}</ul>
+    {claims.length > 5 && !showAll && <button type="button" className="cross-more" onClick={() => setShowAll(true)}>Ver los {claims.length} datos</button>}
     <p><small>Tocá un dato para ver las citas. Un medio atenuado significa que no se encontró el dato en el texto leído de esa nota.</small></p>
     <h3>Cómo lo presenta cada uno</h3>
     <div className="cross-grid">{list.map((a, n) => {
@@ -157,6 +178,9 @@ export function Framing({ articles, onRead }) {
 // Un hecho con menos de tres medios no alcanza para hablar de perspectivas: se marca y no encabeza la portada.
 const MIN_OUTLETS = 3;
 const outletCount = g => new Set(g.articles.map(a => profileFor(a.source).name)).size;
+
+// Un hecho vale por cuántos medios lo cubren, y menos a medida que pasan las horas desde su última nota.
+const groupScore = g => { const t = timeSpan(g.articles); const hours = t ? (Date.now() - t.latest) / 36e5 : 0; return outletCount(g) * Math.pow(0.5, Math.max(0, hours) / 36); };
 
 export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, onBusy }) {
   const [tab, setTab] = useState('all');
@@ -229,15 +253,21 @@ export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, on
   }, [ready, favs.join(), refreshKey]);
 
   const fitTab = a => tab === 'all' || (tab === 'ar') === isLocal(a);
-  const sortedGroups = groups && [...groups].sort((a, b) => outletCount(b) - outletCount(a));
+  const sortedGroups = groups && [...groups].sort((a, b) => groupScore(b) - groupScore(a));
   const shown = sortedGroups?.filter(g => tab === 'all' || (tab === 'ar' ? g.articles.filter(isLocal).length * 2 >= g.articles.length : g.articles.some(a => !isLocal(a))));
   const leadAt = shown ? Math.max(0, shown.findIndex(g => outletCount(g) >= MIN_OUTLETS)) : 0;
   const lead = shown?.[leadAt];
   const rest = shown ? shown.filter((_, i) => i !== leadAt) : [];
+  useEffect(() => {
+    if (!lead) return;
+    const items = onePerOutlet(lead.articles).slice(0, 8);
+    if (items.length >= 2) analyze('frame', items).catch(() => {}); // deja listo el detalle del hecho principal
+  }, [lead?.title]);
   const card = (g, i) => <article key={g.title + i} className="cross-story">
     <button type="button" onClick={() => onOpen({ title: g.title, articles: g.articles, topicLabel: 'Cobertura comparada' })}>{g.title}</button>
     <p className="cross-media">{[...new Map(g.articles.map(a => [profileFor(a.source).name, profileFor(a.source)])).values()].map(p => <span key={p.name} className="cm"><i style={{ background: colorOf(p.spectrum) }} aria-hidden="true" />{p.name}</span>)}</p>
     <GroupTime articles={g.articles} />
+    {g.brief && <div className="cross-brief"><p><b>En común:</b> {g.brief.common}</p>{g.brief.differ && <p><b>Difieren:</b> {g.brief.differ}</p>}</div>}
     {outletCount(g) < MIN_OUTLETS && <p className="cross-limited">Cobertura limitada: {outletCount(g)} medios, la comparación es parcial.</p>}
     <Bar articles={g.articles} />
   </article>;

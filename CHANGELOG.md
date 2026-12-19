@@ -1,5 +1,12 @@
 # Historial
 
+## 4.16
+- Memoria móvil de 72 horas en el servidor: la agrupación se hace sobre las notas de los últimos tres días, no solo sobre lo que trae cada feed en cada consulta.
+- Lectura en niveles: cada tarjeta muestra "En común" y "Difieren" (las diferencias solo se publican si sus citas existen en las notas); el detalle abre con "En un minuto" y plega los datos a cinco.
+- La portada pondera cuántos medios cubren un hecho con qué tan reciente es; el análisis del hecho principal se precarga.
+- Se valida la forma de las respuestas antes de guardarlas en el caché del navegador.
+- La evaluación suma el porcentaje de notas comparadas y las uniones erróneas.
+
 ## 4.15.1
 - Clasificaciones del usuario: Perfil, El Cronista y TN como centro, Cenital como progresista y Ámbito sin clasificar. Quedan marcadas como asignadas por el usuario, con confianza baja.
 

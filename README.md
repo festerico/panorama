@@ -6,7 +6,7 @@ Un mismo hecho, distintas miradas. Reúne noticias argentinas e internacionales 
 
 1. `api/news.js` lee los feeds, limpia, clasifica por tema y detecta países/entidades. No agrupa.
 2. La **portada** (`src/CrossView.jsx`) agrupa por hecho con Groq. Primero un filtro de código elige los titulares que comparten palabras clave con otros medios (`pickConnected`); el modelo solo decide qué titulares son el mismo hecho.
-3. Con almacenamiento conectado (Upstash/KV), `api/refresh.js` guarda la agrupación y `api/state.js` la entrega a cualquier dispositivo. Sin almacenamiento, se agrupa en el navegador.
+3. Con almacenamiento conectado, además de la agrupación se guardan las notas de las últimas 72 horas por medio, y se agrega a cada hecho un resumen "en común / difieren" cuyas diferencias solo se publican si las citas existen en los textos. Con almacenamiento conectado (Upstash/KV), `api/refresh.js` guarda la agrupación y `api/state.js` la entrega a cualquier dispositivo. Sin almacenamiento, se agrupa en el navegador.
 4. El **buscador** (`src/keywords.js`) pide al modelo términos equivalentes en otros idiomas, filtra con palabras completas y, si hace falta, agrupa al momento las notas encontradas. Las palabras guardadas viven en el navegador (`panorama:palabras`).
 5. Al abrir un hecho, `api/analyze.js` descarga las notas, el modelo extrae datos con cita y el código **verifica cada cita** contra el texto. Los conteos del mapa de cobertura (`src/coverage.js`) se calculan, no los inventa el modelo.
 

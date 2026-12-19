@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreGroups, scoreFacts } from './eval.mjs';
+import { scoreGroups, scoreFacts, scoreCoverage } from './eval.mjs';
 import { expectedGroups } from './cases.mjs';
 import { coverageStats } from '../src/coverage.js';
 
@@ -30,4 +30,12 @@ test('cobertura: clasifica datos y cuenta aportes, exclusivos y omisiones por me
   assert.deepEqual(r.media.map(m => m.reported), [2, 3, 3, 2]);
   assert.deepEqual(r.media.map(m => m.exclusive), [0, 0, 0, 1]);
   assert.deepEqual(r.media.map(m => m.missed), [0, 0, 0, 1]); // solo el medio 3 no trae un dato que informan 3 de 4
+});
+
+test('cobertura: cuenta notas comparadas, uniones erróneas y notas sueltas metidas en un grupo', () => {
+  assert.deepEqual(scoreCoverage(expectedGroups, expectedGroups), { comparadas: 1, unionesErroneas: 0, sueltasUnidas: 0 });
+  const missing = scoreCoverage(expectedGroups.slice(1), expectedGroups);
+  assert.ok(missing.comparadas < 1 && missing.unionesErroneas === 0);
+  const wrong = scoreCoverage([[...expectedGroups[0], 12]], expectedGroups);
+  assert.ok(wrong.unionesErroneas > 0 && wrong.sueltasUnidas === 1);
 });

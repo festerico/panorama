@@ -11,6 +11,16 @@ export function scoreGroups(found, expected) {
   return { precision: f.size ? hit / f.size : 1, recall: e.size ? hit / e.size : 1 };
 }
 
+// Cuántas notas que deberían compararse quedaron en algún grupo, y cuántas uniones erróneas hubo
+// (pares de notas agrupadas que en realidad son hechos distintos, o notas sueltas metidas en un grupo).
+export function scoreCoverage(found, expected) {
+  const inFound = new Set(found.flat()), shouldGroup = new Set(expected.flat());
+  const pairs = sets => new Set(sets.flatMap(s => s.flatMap((a, i) => s.slice(i + 1).map(b => `${Math.min(a, b)}-${Math.max(a, b)}`))));
+  const good = pairs(expected);
+  return { comparadas: shouldGroup.size ? [...shouldGroup].filter(i => inFound.has(i)).length / shouldGroup.size : 1,
+    unionesErroneas: [...pairs(found)].filter(p => !good.has(p)).length, sueltasUnidas: [...inFound].filter(i => !shouldGroup.has(i)).length };
+}
+
 export function scoreFacts(claimsByGroup) {
   let found = 0, falseAbsence = 0, total = 0;
   for (const f of facts) {
@@ -31,7 +41,7 @@ if (process.argv[1].endsWith('eval.mjs')) {
   const model = await pickModel(key);
   const read = readGroups(await askJson(model, key, GROUP_SYSTEM, groupUser(articles)), articles);
   const groups = read.map(g => g.ids);
-  console.log('Modelo:', model, '\nAgrupación', scoreGroups(groups, expectedGroups));
+  console.log('Modelo:', model, '\nAgrupación', scoreGroups(groups, expectedGroups), '\nCobertura', scoreCoverage(groups, expectedGroups));
   console.log('Titulares con palabras valorativas (antes de la corrección automática):', read.filter(g => isLoaded(g.title)).length, 'de', read.length);
   const claimsByGroup = {};
   for (const g of new Set(articles.map(a => a.grupo))) {

@@ -128,3 +128,65 @@ test('fichas argentinas: toda orientación asignada cita su evidencia, y lo que 
   assert.equal(profileFor('Cenital').orientation, 'Progresista');
   assert.match(profileFor('TN').note, /otra dirección/, 'TN: se deja constancia de los indicios contrarios');
 });
+
+// Redis falso: GET, SET, MGET y /pipeline, suficiente para probar la memoria de 72 horas.
+function fakeRedis() {
+  const store = new Map();
+  const run = ([cmd, ...args]) => {
+    if (cmd === 'GET') return store.get(args[0]) ?? null;
+    if (cmd === 'MGET') return args.map(k => store.get(k) ?? null);
+    if (cmd === 'SET') { store.set(args[0], args[1]); return 'OK'; }
+    throw new Error('comando no soportado ' + cmd);
+  };
+  const fetchFake = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    return { ok: true, json: async () => (String(url).endsWith('/pipeline') ? body.map(c => ({ result: run(c) })) : { result: run(body) }) };
+  };
+  return { store, fetchFake };
+}
+
+test('memoria de 72 horas: acumula notas entre actualizaciones, descarta las viejas y no duplica', async () => {
+  process.env.KV_REST_API_URL = 'https://r'; process.env.KV_REST_API_TOKEN = 't';
+  const { mergeRecent } = await import('../api/_shared.js');
+  const real = globalThis.fetch, { store, fetchFake } = fakeRedis();
+  globalThis.fetch = fetchFake;
+  const now = Date.parse('2026-12-17T12:00:00Z'), h = n => new Date(now - n * 36e5).toISOString();
+  const note = (source, id, hours) => ({ title: `Nota ${id}`, summary: 's', link: `https://x/${id}`, source, pubDate: h(hours), topics: [], entities: [] });
+  try {
+    const first = await mergeRecent([note('Clarín', 'a', 1), note('BBC News', 'b', 2)], now);
+    assert.equal(first.length, 2);
+    // dos horas después: el feed de Clarín ya no trae 'a', y la BBC trae una nueva y una repetida
+    const later = await mergeRecent([note('BBC News', 'b', 2), note('BBC News', 'c', 0.5)], now + 2 * 36e5);
+    assert.deepEqual(later.map(a => a.title).sort(), ['Nota a', 'Nota b', 'Nota c'], 'la nota de Clarín sigue disponible aunque su feed ya no la traiga');
+    // tres días y medio después, todo lo anterior venció
+    const muchLater = await mergeRecent([{ ...note('Clarín', 'z', 1), pubDate: new Date(now + 83 * 36e5).toISOString() }], now + 84 * 36e5);
+    assert.deepEqual(muchLater.map(a => a.title), ['Nota z'], 'lo de más de 72 horas se descarta');
+    assert.ok(JSON.parse(store.get('panorama:indice')).includes('Clarín'));
+  } finally { globalThis.fetch = real; }
+});
+
+test('resúmenes: "difieren" solo se conserva si las citas existen en notas de al menos dos medios', async () => {
+  process.env.KV_REST_API_URL = 'https://r'; process.env.KV_REST_API_TOKEN = 't';
+  const { groupBriefs } = await import('../api/_shared.js');
+  const real = globalThis.fetch;
+  const mk = () => [{ title: 'Congreso aprueba reforma con 142 votos', topic: 'politics', articles: [
+    { source: 'Clarín', title: 'El Congreso aprobó la reforma laboral', summary: 'Destacó el apoyo de gobernadores.' },
+    { source: 'Página/12', title: 'Aprobaron la ley de precarización laboral', summary: 'Los sindicatos convocaron a un paro general.' }] }];
+  const answer = briefs => { globalThis.fetch = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ briefs }) } }] }) }); };
+  try {
+    answer([{ g: 0, common: 'El Congreso aprobó la reforma.', differ: 'Clarín destaca el apoyo de gobernadores y Página/12 el paro sindical.', evidence: [{ n: 0, quote: 'el apoyo de gobernadores' }, { n: 1, quote: 'convocaron a un paro general' }] }]);
+    let groups = mk(); await groupBriefs(groups, 'm', 'k');
+    assert.equal(groups[0].brief.common, 'El Congreso aprobó la reforma.');
+    assert.match(groups[0].brief.differ, /gobernadores/);
+    answer([{ g: 0, common: 'El Congreso aprobó la reforma.', differ: 'Un medio habla de una crisis inventada.', evidence: [{ n: 0, quote: 'una crisis que nadie escribió' }, { n: 1, quote: 'convocaron a un paro general' }] }]);
+    groups = mk(); await groupBriefs(groups, 'm', 'k');
+    assert.equal(groups[0].brief.differ, undefined, 'con una cita inexistente no se muestra la diferencia');
+    assert.ok(groups[0].brief.common, 'lo común sí se conserva');
+    answer([{ g: 0, common: 'x.', differ: 'Escándalo en el Congreso.', evidence: [{ n: 0, quote: 'el apoyo de gobernadores' }, { n: 1, quote: 'convocaron a un paro general' }] }]);
+    groups = mk(); await groupBriefs(groups, 'm', 'k');
+    assert.equal(groups[0].brief.differ, undefined, 'una diferencia con palabras valorativas se descarta');
+    globalThis.fetch = async () => { throw new Error('sin red'); };
+    groups = mk(); await groupBriefs(groups, 'm', 'k');
+    assert.equal(groups[0].brief, undefined, 'un error del modelo no rompe nada');
+  } finally { globalThis.fetch = real; }
+});

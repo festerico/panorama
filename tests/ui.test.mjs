@@ -140,3 +140,45 @@ test('detalle: con menos de tres medios avisa que la comparación es limitada', 
   await tick();
   assert.equal(el3.querySelector('.cross-note'), null);
 });
+
+test('lectura en niveles: la tarjeta trae "en común / difieren" y el detalle abre con "En un minuto" y los datos plegados', async () => {
+  localStorage.clear();
+  const when = h => new Date(Date.now() - h * 36e5).toISOString();
+  const arts = ['Clarín', 'Página/12', 'La Nación'].map((s, i) => ({ ...art(s, 'Hecho ' + i), pubDate: when(i + 1) }));
+  const groups = [{ title: 'Reforma laboral', topic: 'politics', articles: arts, brief: { common: 'Se aprobó la reforma.', differ: 'Clarín destaca a los gobernadores y Página/12 el paro.' } }];
+  globalThis.fetch = async url => ({ ok: true, json: async () => (String(url).includes('/api/state') ? { at: Date.now(), groups } : {}) });
+  let el = document.createElement('div'); document.body.appendChild(el);
+  let view = createRoot(el);
+  await React.act(async () => view.render(React.createElement(CrossView, { articles: arts, loading: false, error: '', onOpen() {} })));
+  await tick(); await tick();
+  assert.match(el.querySelector('.cross-brief').textContent, /En común: Se aprobó la reforma\./);
+  assert.match(el.querySelector('.cross-brief').textContent, /Difieren: Clarín destaca a los gobernadores/);
+
+  const claims = Array.from({ length: 7 }, (_, k) => ({ claim: 'dato ' + k, support: k === 0 ? { 0: 'a', 1: 'a', 2: 'a' } : k === 1 ? { 1: 'a' } : { 0: 'a', 2: 'a' } }));
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ claims, texts: [{ terms: 'lo llama ajuste' }, { terms: 'lo llama ajuste brutal' }, { terms: 'lo llama reforma' }] }) });
+  el = document.createElement('div'); document.body.appendChild(el);
+  view = createRoot(el);
+  await React.act(async () => view.render(React.createElement(Framing, { articles: arts })));
+  await tick();
+  const minute = el.querySelector('.cross-minute');
+  assert.ok(minute, 'resumen de un minuto');
+  assert.match(minute.textContent, /En todos los medios: dato 0/);
+  assert.match(minute.textContent, /Solo|Lo que informa un solo medio/);
+  assert.match(minute.textContent, /Cómo lo nombran/);
+  assert.equal(el.querySelectorAll('.cross-claims > li').length, 5, 'cinco datos visibles al principio');
+  await React.act(async () => el.querySelector('.cross-more').click());
+  assert.equal(el.querySelectorAll('.cross-claims > li').length, 7);
+});
+
+test('orden de la portada: un hecho muy cubierto pero viejo no tapa a uno reciente casi igual de cubierto', async () => {
+  localStorage.clear();
+  const at = h => new Date(Date.now() - h * 36e5).toISOString();
+  const mk = (title, hours, sources) => ({ title, topic: 'politics', articles: sources.map((s, i) => ({ ...art(s, title + i), pubDate: at(hours + i * 0.1) })) });
+  const groups = [mk('Hecho viejo con cinco medios', 70, ['A1', 'A2', 'A3', 'A4', 'A5']), mk('Hecho de hoy con cuatro medios', 2, ['B1', 'B2', 'B3', 'B4'])];
+  globalThis.fetch = async url => ({ ok: true, json: async () => (String(url).includes('/api/state') ? { at: Date.now(), groups } : {}) });
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const view = createRoot(el);
+  await React.act(async () => view.render(React.createElement(CrossView, { articles: [art('A1', 'x')], loading: false, error: '', onOpen() {} })));
+  await tick(); await tick();
+  assert.match(el.querySelector('.cross-lead').textContent, /Hecho de hoy con cuatro medios/);
+});
