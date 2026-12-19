@@ -121,6 +121,7 @@ export function Framing({ articles, onRead }) {
   const claims = [...(frame.claims || [])].sort((a, b) => Object.keys(b.support).length - Object.keys(a.support).length);
   return <div className="cross-view">
     <ReadList list={list} onRead={onRead} />
+    {list.length < MIN_OUTLETS && <p className="cross-note">Solo {list.length === 1 ? 'un medio cubrió' : `${list.length} medios cubrieron`} este hecho: la comparación es limitada y no alcanza para hablar de perspectivas.</p>}
     <div className="cross-layout">
     <CoverageMap list={list} claims={claims} frame={frame} />
     <div className="cross-main">
@@ -152,6 +153,10 @@ export function Framing({ articles, onRead }) {
     </div>
   </div>;
 }
+
+// Un hecho con menos de tres medios no alcanza para hablar de perspectivas: se marca y no encabeza la portada.
+const MIN_OUTLETS = 3;
+const outletCount = g => new Set(g.articles.map(a => profileFor(a.source).name)).size;
 
 export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, onBusy }) {
   const [tab, setTab] = useState('all');
@@ -224,11 +229,16 @@ export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, on
   }, [ready, favs.join(), refreshKey]);
 
   const fitTab = a => tab === 'all' || (tab === 'ar') === isLocal(a);
-  const shown = groups?.filter(g => tab === 'all' || (tab === 'ar' ? g.articles.filter(isLocal).length * 2 >= g.articles.length : g.articles.some(a => !isLocal(a))));
+  const sortedGroups = groups && [...groups].sort((a, b) => outletCount(b) - outletCount(a));
+  const shown = sortedGroups?.filter(g => tab === 'all' || (tab === 'ar' ? g.articles.filter(isLocal).length * 2 >= g.articles.length : g.articles.some(a => !isLocal(a))));
+  const leadAt = shown ? Math.max(0, shown.findIndex(g => outletCount(g) >= MIN_OUTLETS)) : 0;
+  const lead = shown?.[leadAt];
+  const rest = shown ? shown.filter((_, i) => i !== leadAt) : [];
   const card = (g, i) => <article key={g.title + i} className="cross-story">
     <button type="button" onClick={() => onOpen({ title: g.title, articles: g.articles, topicLabel: 'Cobertura comparada' })}>{g.title}</button>
-    <p className="cross-media">{[...new Set(g.articles.map(a => profileFor(a.source).name))].join(' · ')}</p>
+    <p className="cross-media">{[...new Map(g.articles.map(a => [profileFor(a.source).name, profileFor(a.source)])).values()].map(p => <span key={p.name} className="cm"><i style={{ background: colorOf(p.spectrum) }} aria-hidden="true" />{p.name}</span>)}</p>
     <GroupTime articles={g.articles} />
+    {outletCount(g) < MIN_OUTLETS && <p className="cross-limited">Cobertura limitada: {outletCount(g)} medios, la comparación es parcial.</p>}
     <Bar articles={g.articles} />
   </article>;
   const chip = (label, active, onClick) => <button key={label} type="button" aria-pressed={active} onClick={onClick}>{label}</button>;
@@ -248,11 +258,11 @@ export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, on
     {editing && keywords.length > 0 && <div className="cross-tabs"><small>Mis palabras:</small>{keywords.map(k => <button key={k.label} type="button" title="Quitar de favoritos" onClick={() => persistKeywords(keywords.filter(x => x.label !== k.label))}>{k.label} ×</button>)}</div>}
     {(error || loading || status) && <p role="status">{error || (loading ? 'Reuniendo noticias…' : status)}</p>}
     {search ? block(search, { saved: keywords.some(k => k.label === search.label), onSave: saveSearch, onClose: () => setSearch(null) }) : <>
-      {shown?.length > 0 && <div className="cross-lead">{card(shown[0], 0)}</div>}
+      {lead && <div className="cross-lead">{card(lead, 0)}</div>}
       {onlyFavs && keywords.map(k => block(k, { onRemove: () => persistKeywords(keywords.filter(x => x.label !== k.label)), compact: true }))}
-      {shown && !onlyFavs && <div className="cross-list">{shown.slice(1).map((g, i) => card(g, i + 1))}</div>}
+      {shown && !onlyFavs && <div className="cross-list">{rest.map((g, i) => card(g, i + 1))}</div>}
       {shown && onlyFavs && TOPICS.filter(([id]) => favs.includes(id)).map(([id, label]) => {
-        const list = shown.slice(1).filter(g => (favs.includes(g.topic) ? g.topic : groupTopic(g, favs)) === id);
+        const list = rest.filter(g => (favs.includes(g.topic) ? g.topic : groupTopic(g, favs)) === id);
         // Sin comparación posible: se muestran las notas sueltas más recientes del tema.
         const used = new Set(shown.flatMap(g => g.articles.map(a => a.link || a.title)));
         const loose = list.length ? [] : articles.filter(a => !used.has(a.link || a.title) && topicsOf(a).includes(id) && fitTab(a))
@@ -277,7 +287,7 @@ function GroupTime({ articles }) {
 function LooseNote({ a }) {
   return <article className="cross-story">
     <a href={a.link} target="_blank" rel="noreferrer">{a.title} ↗</a>
-    <p className="cross-media">{profileFor(a.source).name}{a.pubDate && <> · <time dateTime={a.pubDate} title={fullDate(a.pubDate)}>{timeAgo(a.pubDate)}</time></>}</p>
+    <p className="cross-media"><span className="cm"><i style={{ background: colorOf(profileFor(a.source).spectrum) }} aria-hidden="true" />{profileFor(a.source).name}</span>{a.pubDate && <> · <time dateTime={a.pubDate} title={fullDate(a.pubDate)}>{timeAgo(a.pubDate)}</time></>}</p>
   </article>;
 }
 

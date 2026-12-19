@@ -1,5 +1,25 @@
 # Historial
 
+## 4.15.1
+- Clasificaciones del usuario: Perfil, El Cronista y TN como centro, Cenital como progresista y Ámbito sin clasificar. Quedan marcadas como asignadas por el usuario, con confianza baja.
+
+## 4.15
+- Medios argentinos: de 11 a 16 fichas. Se sumaron El Destape, La Izquierda Diario, Tiempo Argentino, La Derecha Diario y Diario Río Negro, y se actualizaron Página/12, Clarín, La Nación y Ámbito con evidencia académica (Del Pozo et al., UBA-CONICET) y el Digital News Report. Cada orientación cita su respaldo; lo que no lo tiene queda sin clasificar. Detalle en `docs/fuentes-argentina.md`.
+- Cada ficha del directorio muestra si su feed respondió en la última actualización.
+- Se corrigió la dirección del feed de TN.
+
+## 4.14
+- Cobertura limitada: los hechos con menos de tres medios se marcan, no encabezan la portada y el detalle avisa que la comparación es parcial.
+- Titulares neutrales: reglas más estrictas para el modelo, revisión por código de palabras valorativas, preguntas y exclamaciones, y reescritura solo de los que fallan. El detalle aclara que el titular lo redacta el modelo.
+- Fichas argentinas con respaldo del Digital News Report (Reuters Institute): se bajó la confianza de las etiquetas sin fuente externa (Clarín, La Nación, Infobae) y se sumaron El Cronista, elDiarioAR, Cenital, TN y Chequeado sin orientación asignada.
+
+## 4.13.1
+- Las ventanas de lectura quedan por encima de la barra de navegación fija (antes la cruzaba) y bloquean el desplazamiento de la página de atrás.
+
+## 4.13
+- Diseño propio para celular: encabezado compacto con "Actualizar" siempre a la vista, barra inferior (Portada, Notas, Medios), sin mapa; detalle y lectura en pantalla completa; filtros plegados.
+- En las tarjetas, cada medio lleva un punto del color de su orientación junto a la barra de espectro.
+
 ## 4.12
 - Lectura rápida rehecha: muestra el texto de la nota (leído por el servidor), con tiempo de lectura y traducción al español a pedido; los datos del medio quedan en una línea y la ficha completa, plegada.
 

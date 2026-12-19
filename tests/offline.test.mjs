@@ -67,3 +67,18 @@ test('identidad: cada ícono referenciado existe y el viejo ya no está', async 
   for (const r of refs) assert.ok(existsSync(new URL('../public' + r, import.meta.url)), `falta public${r}`);
   assert.ok(!existsSync(new URL('../public/favicon.svg', import.meta.url)), 'el ícono anterior no debe quedar publicado');
 });
+
+test('capas: las ventanas de lectura quedan por encima de cualquier barra fija', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const z = {};
+  for (const m of css.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) { // la última regla de cada selector es la que vale
+    const sel = m[1].trim().split('\n').pop().trim(), v = m[2].match(/z-index:\s*(-?\d+)/);
+    if (v) z[sel] = Number(v[1]);
+  }
+  const modal = z['.modal-backdrop'];
+  const bars = ['.app-shell .nav-row', '.mobile-top', '.bottom-nav', '.app-shell .main-nav'];
+  for (const b of bars) assert.ok(b in z, `se esperaba z-index en ${b}`);
+  for (const b of bars) assert.ok(modal > z[b], `${b} (${z[b]}) no puede quedar sobre las ventanas (${modal})`);
+  assert.ok(z['.toast'] > modal, 'el aviso se ve incluso con una ventana abierta');
+});

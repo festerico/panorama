@@ -35,6 +35,16 @@ const directFeeds = [
   { source: 'Ars Technica', country: 'Estados Unidos', language: 'en', url: 'https://feeds.arstechnica.com/arstechnica/index' },
   { source: 'The Verge', country: 'Estados Unidos', language: 'en', url: 'https://www.theverge.com/rss/index.xml' },
   { source: 'Wired', country: 'Estados Unidos', language: 'en', url: 'https://www.wired.com/feed/rss' },
+  { source: 'El Cronista', country: 'Argentina', language: 'es', url: 'https://www.cronista.com/files/rss/news.xml' },
+  { source: 'elDiarioAR', country: 'Argentina', language: 'es', url: 'https://www.eldiarioar.com/rss/' },
+  { source: 'Cenital', country: 'Argentina', language: 'es', url: 'https://cenital.com/feed/' },
+  { source: 'TN', country: 'Argentina', language: 'es', url: 'https://tn.com.ar/rss.xml' },
+  { source: 'Chequeado', country: 'Argentina', language: 'es', url: 'https://chequeado.com/feed/' },
+  { source: 'El Destape', country: 'Argentina', language: 'es', url: 'https://www.eldestapeweb.com/rss.xml' },
+  { source: 'La Izquierda Diario', country: 'Argentina', language: 'es', url: 'https://www.laizquierdadiario.com/spip.php?page=backend' },
+  { source: 'Tiempo Argentino', country: 'Argentina', language: 'es', url: 'https://www.tiempoar.com.ar/feed/' },
+  { source: 'La Derecha Diario', country: 'Argentina', language: 'es', url: 'https://derechadiario.com.ar/rss.xml' },
+  { source: 'Diario Río Negro', country: 'Argentina', language: 'es', url: 'https://www.rionegro.com.ar/feed/' },
   // Ampliación regional y lingüística. Cada feed se prueba en cada ciclo de
   // actualización; solo se cuenta como activo si responde y entrega artículos.
   { source: 'NPR', country: 'Estados Unidos', language: 'en', url: 'https://feeds.npr.org/1004/rss.xml' },

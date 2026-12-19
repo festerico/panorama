@@ -110,3 +110,33 @@ test('buscador: expande a otros idiomas, guarda el favorito y reaparece solo al 
   el = await mount(); // recarga
   assert.match(el.textContent, /★ inteligencia artificial/, 'el favorito aparece solo en Mis temas');
 });
+
+test('cobertura limitada: el hecho con dos medios se marca y no encabeza la portada', async () => {
+  localStorage.clear();
+  const when = h => new Date(Date.now() - h * 36e5).toISOString();
+  const mk = (title, topic, sources) => ({ title, topic, articles: sources.map((s, i) => ({ ...art(s, title + i), pubDate: when(i + 1) })) });
+  const groups = [mk('Hecho con dos medios', 'war', ['BBC News', 'CNN']), mk('Hecho con cuatro medios', 'war', ['Clarín', 'La Nación', 'Infobae', 'Wired'])];
+  globalThis.fetch = async url => ({ ok: true, json: async () => (String(url).includes('/api/state') ? { at: Date.now(), groups } : {}) });
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const view = createRoot(el);
+  await React.act(async () => view.render(React.createElement(CrossView, { articles: [art('BBC News', 'x')], loading: false, error: '', onOpen() {} })));
+  await tick(); await tick();
+  assert.match(el.querySelector('.cross-lead').textContent, /Hecho con cuatro medios/, 'encabeza el hecho mejor cubierto');
+  assert.doesNotMatch(el.querySelector('.cross-lead').textContent, /Cobertura limitada/);
+  const limited = [...el.querySelectorAll('.cross-story')].find(a => /Hecho con dos medios/.test(a.textContent));
+  assert.match(limited.querySelector('.cross-limited').textContent, /Cobertura limitada: 2 medios/);
+});
+
+test('detalle: con menos de tres medios avisa que la comparación es limitada', async () => {
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ claims: [], texts: [] }) });
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const view = createRoot(el);
+  await React.act(async () => view.render(React.createElement(Framing, { articles: [art('BBC News', 'a'), art('CNN', 'b')] })));
+  await tick();
+  assert.match(el.querySelector('.cross-note').textContent, /Solo 2 medios cubrieron este hecho/);
+  const el3 = document.createElement('div'); document.body.appendChild(el3);
+  const v3 = createRoot(el3);
+  await React.act(async () => v3.render(React.createElement(Framing, { articles: [art('BBC News', 'a'), art('CNN', 'b'), art('Clarín', 'c')] })));
+  await tick();
+  assert.equal(el3.querySelector('.cross-note'), null);
+});

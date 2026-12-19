@@ -62,7 +62,7 @@ test('actualizar: botón visible con estado, trae notas sin la copia del servido
   await React.act(async () => view.render(React.createElement(App)));
   await tick(); await tick();
   const buttons = () => [...el.querySelectorAll('button.update-btn')];
-  assert.equal(buttons().length, 2, 'botón en la barra y botón flotante para el celular');
+  assert.equal(buttons().length, 1, 'en escritorio, un solo botón principal en la barra');
   assert.ok(buttons().every(b => /Actualizar noticias/.test(b.getAttribute('aria-label'))));
   assert.match(el.querySelector('.update-btn.bar').textContent, /actualizado/, 'dice cuándo fue la última actualización');
   assert.ok(el.querySelector('.nav-row .update-btn'), 'está dentro de la barra fija de navegación');
@@ -134,4 +134,92 @@ test('lectura rápida: si la nota no se puede leer, lo dice y ofrece el original
   assert.match(reader.querySelector('.reader-fail').textContent, /No se pudo leer el texto completo/);
   assert.ok(reader.querySelector('.reader-original'), 'sigue el enlace al original');
   assert.match(reader.textContent, /Nota bloqueada/, 'el título y el resumen se siguen viendo');
+});
+
+test('celular: encabezado compacto, barra inferior sin mapa, botón de actualizar visible y filtros plegados', async () => {
+  dom.window.matchMedia = q => ({ matches: /max-width: 760px/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+  const note = art('Clarín', 'Nota para el celular', 'Argentina');
+  globalThis.fetch = async url => {
+    url = String(url);
+    if (url.includes('/api/news')) return { ok: true, json: async () => ({ articles: [note, art('BBC News', 'Mobile note', 'Reino Unido')], articlesCount: 2, fetchedAt: new Date().toISOString() }) };
+    if (url.includes('/api/state')) return { ok: true, json: async () => ({ unavailable: true }) };
+    return { ok: true, json: async () => ({ groups: [] }) };
+  };
+  localStorage.clear();
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const view = createRoot(el); roots.push(view);
+  try {
+    await React.act(async () => view.render(React.createElement(App)));
+    await tick(); await tick();
+    assert.ok(el.querySelector('.mobile-top'), 'encabezado compacto');
+    assert.equal(el.querySelector('.masthead'), null, 'sin el encabezado grande de escritorio');
+    assert.equal(el.querySelector('.nav-row'), null, 'sin la barra superior de escritorio');
+    const labels = [...el.querySelectorAll('.bottom-nav button')].map(b => b.textContent.trim());
+    assert.deepEqual(labels, ['Portada', 'Notas', 'Medios'], 'el mapa no existe en el celular');
+    assert.ok(el.querySelector('.mobile-top .update-btn.top'), 'actualizar siempre a la vista, en el encabezado');
+    assert.equal(el.querySelectorAll('.update-btn').length, 1);
+    assert.ok(!/Mapa/.test(el.textContent), 'no queda ninguna referencia al mapa');
+    await React.act(async () => [...el.querySelectorAll('.bottom-nav button')].find(b => /Notas/.test(b.textContent)).click());
+    await tick();
+    assert.equal(el.querySelector('.filter-details').hasAttribute('open'), false, 'los filtros arrancan plegados');
+    assert.ok(el.querySelector('.article-card'), 'se ven las notas');
+    await React.act(async () => [...el.querySelectorAll('.bottom-nav button')].find(b => /Medios/.test(b.textContent)).click());
+    await tick();
+    assert.ok(el.querySelector('.directory-section'), 'Medios sigue disponible');
+  } finally { delete dom.window.matchMedia; }
+});
+
+test('celular: si la pantalla se achica estando en el mapa, vuelve a la portada', async () => {
+  globalThis.fetch = async url => ({ ok: true, json: async () => (String(url).includes('/api/news') ? { articles: [art('Clarín', 'Nota', 'Argentina')], articlesCount: 1, fetchedAt: new Date().toISOString() } : String(url).includes('/api/state') ? { unavailable: true } : { groups: [] }) });
+  localStorage.clear();
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const view = createRoot(el); roots.push(view);
+  await React.act(async () => view.render(React.createElement(App)));
+  await tick(); await tick();
+  await React.act(async () => [...el.querySelectorAll('.nav-row button')].find(b => b.textContent.trim() === 'Mapa').click());
+  await tick();
+  assert.ok(el.querySelector('.geo-section, .geo-layout, [class*="geo-"]'), 'en escritorio el mapa se muestra');
+  let on; dom.window.matchMedia = q => ({ matches: true, addEventListener: (_, f) => { on = f; }, removeEventListener() {}, addListener() {}, removeListener() {} });
+  try {
+    const el2 = document.createElement('div'); document.body.appendChild(el2);
+    const v2 = createRoot(el2); roots.push(v2);
+    await React.act(async () => v2.render(React.createElement(App)));
+    await tick();
+    assert.equal(el2.querySelector('.bottom-nav button.selected')?.textContent.trim(), 'Portada');
+  } finally { delete dom.window.matchMedia; }
+});
+
+test('ventanas de lectura: la página de atrás no se desplaza mientras están abiertas', async () => {
+  globalThis.fetch = async url => ({ ok: true, json: async () => (String(url).includes('/api/news') ? { articles: [art('Clarín', 'Nota para abrir', 'Argentina')], articlesCount: 1, fetchedAt: new Date().toISOString() } : String(url).includes('/api/state') ? { unavailable: true } : String(url).includes('/api/article') ? { ok: false, paragraphs: [] } : { groups: [] }) });
+  localStorage.clear();
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const view = createRoot(el); roots.push(view);
+  await React.act(async () => view.render(React.createElement(App)));
+  await tick(); await tick();
+  await React.act(async () => [...el.querySelectorAll('.nav-row button')].find(b => b.textContent.trim() === 'Todas las notas').click());
+  await tick();
+  assert.equal(document.body.style.overflow, '');
+  await React.act(async () => [...el.querySelectorAll('.article-card button')].find(b => /Lectura rápida/.test(b.textContent)).click());
+  await tick();
+  assert.equal(document.body.style.overflow, 'hidden');
+  await React.act(async () => el.querySelector('.article-reader .icon-button').click());
+  await tick();
+  assert.equal(document.body.style.overflow, '');
+});
+
+test('medios: cada ficha muestra si su feed responde, para detectar fuentes caídas', async () => {
+  const feedStatus = [{ feed: 'Clarín', status: 'active', articles: 20 }, { feed: 'El Destape', status: 'error', articles: 0 }, { feed: 'Cenital', status: 'empty', articles: 0 }];
+  globalThis.fetch = async url => ({ ok: true, json: async () => (String(url).includes('/api/news') ? { articles: [art('Clarín', 'Nota', 'Argentina')], articlesCount: 1, fetchedAt: new Date().toISOString(), feedStatus } : String(url).includes('/api/state') ? { unavailable: true } : { groups: [] }) });
+  localStorage.clear();
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const view = createRoot(el); roots.push(view);
+  await React.act(async () => view.render(React.createElement(App)));
+  await tick(); await tick();
+  await React.act(async () => [...el.querySelectorAll('.nav-row button')].find(b => b.textContent.trim() === 'Medios').click());
+  await tick();
+  const card = name => [...el.querySelectorAll('.directory-card')].find(c => c.querySelector('h3')?.textContent.trim() === name || c.textContent.includes(name));
+  assert.match(card('Clarín').querySelector('.feed-state').textContent, /Feed activo · 20 notas/);
+  assert.match(card('El Destape').querySelector('.feed-state').textContent, /Feed sin respuesta/);
+  assert.match(card('Cenital').querySelector('.feed-state').textContent, /Feed sin notas/);
+  assert.match(card('La Derecha Diario').querySelector('.feed-state').textContent, /Sin feed conectado|Feed/);
 });

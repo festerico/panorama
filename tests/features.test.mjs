@@ -78,3 +78,53 @@ test('lectura rápida (servidor): devuelve los párrafos, avisa si no hay texto 
     assert.equal((await call('https://127.0.0.1/admin')).ok, false, 'no visita direcciones internas');
   } finally { globalThis.fetch = real; }
 });
+
+test('titulares neutrales: detecta palabras valorativas, signos y preguntas, sin falsos positivos', async () => {
+  const { isLoaded } = await import('../api/_shared.js');
+  for (const t of ['Escándalo en el Congreso por la reforma', 'Histórico acuerdo entre dos países', '¿Qué implica la nueva ley?', 'El Gobierno anunció un ajuste!', 'Brutal golpe al dólar', 'Un fracaso rotundo del plan'])
+    assert.ok(isLoaded(t), `debía marcarse: ${t}`);
+  for (const t of ['El Congreso aprobó la reforma laboral con 142 votos', 'Carvania y Belmora firman un acuerdo de pesca por diez años', 'La inflación de noviembre fue de 2,4%', 'El club ganó el torneo en penales'])
+    assert.ok(!isLoaded(t), `no debía marcarse: ${t}`);
+});
+
+test('titulares neutrales: solo se reescriben los marcados y no se acepta un reemplazo que siga siendo valorativo', async () => {
+  const { neutralizeTitles } = await import('../api/_shared.js');
+  const real = globalThis.fetch; let calls = 0;
+  const answer = titles => { globalThis.fetch = async () => { calls++; return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ titles }) } }] }) }; }; };
+  const mk = (title, head) => ({ title, headlines: [head, head + ' bis'] });
+  try {
+    answer([{ i: 0, title: 'El Congreso aprobó la reforma laboral' }]);
+    let groups = [mk('Escándalo: aprueban la reforma laboral', 'Congreso aprueba reforma'), mk('El club ganó el torneo', 'Club gana torneo')];
+    await neutralizeTitles(groups, 'm', 'k');
+    assert.equal(groups[0].title, 'El Congreso aprobó la reforma laboral');
+    assert.equal(groups[1].title, 'El club ganó el torneo', 'el titular correcto no se toca');
+    assert.equal(calls, 1);
+    calls = 0; groups = [mk('El club ganó el torneo', 'a')];
+    await neutralizeTitles(groups, 'm', 'k'); assert.equal(calls, 0, 'sin titulares marcados no se consulta al modelo');
+    answer([{ i: 0, title: 'Escándalo histórico en el Congreso' }]);
+    groups = [mk('Escándalo en el Congreso', 'x')];
+    await neutralizeTitles(groups, 'm', 'k'); assert.equal(groups[0].title, 'Escándalo en el Congreso', 'si el reemplazo también es valorativo se conserva el original');
+    globalThis.fetch = async () => { throw new Error('sin red'); };
+    groups = [mk('¿Qué pasó?', 'x')];
+    await neutralizeTitles(groups, 'm', 'k'); assert.equal(groups[0].title, '¿Qué pasó?', 'un error del modelo no rompe la actualización');
+  } finally { globalThis.fetch = real; }
+});
+
+test('fichas argentinas: toda orientación asignada cita su evidencia, y lo que no tiene respaldo se declara', async () => {
+  const { mediaProfiles, profileFor } = await import('../src/mediaProfiles.js');
+  const evidence = /(Digital News Report|Del Pozo|Dialnet|Media Bias|Chequeado|asignada por el usuario)/;
+  const argentine = Object.entries(mediaProfiles).filter(([, p]) => p.country === 'Argentina');
+  assert.ok(argentine.length >= 16, 'hay una cantidad razonable de medios argentinos');
+  for (const [name, p] of argentine) {
+    if (p.spectrum === 'unknown') assert.equal(p.confidence, 'none', `${name}: sin orientación no puede tener confianza`);
+    else { assert.match(p.note, evidence, `${name}: la orientación debe citar su evidencia`); assert.notEqual(p.confidence, 'none', name); }
+  }
+  assert.equal(profileFor('Infobae').confidence, 'low');
+  assert.match(profileFor('Infobae').note, /no la respalda/, 'se declara que la evidencia no respalda la etiqueta asignada');
+  const spectra = new Set(argentine.map(([, p]) => p.spectrum));
+  for (const s of ['left', 'center', 'right']) assert.ok(spectra.has(s), `debe haber medios argentinos de espectro ${s}`);
+  for (const n of ['elDiarioAR', 'Chequeado', 'Diario Río Negro', 'Ámbito']) assert.equal(profileFor(n).spectrum, 'unknown', `${n}: no se asigna orientación sin fuente`);
+  for (const n of ['Perfil', 'El Cronista', 'Cenital', 'TN']) { const p = profileFor(n); assert.equal(p.confidence, 'low'); assert.match(p.note, /asignada por el usuario/, `${n}: se declara que la clasificación es del usuario`); }
+  assert.equal(profileFor('Cenital').orientation, 'Progresista');
+  assert.match(profileFor('TN').note, /otra dirección/, 'TN: se deja constancia de los indicios contrarios');
+});

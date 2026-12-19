@@ -1,6 +1,6 @@
 // Reúne las noticias, las agrupa con Groq y guarda el resultado. Lo dispara la app cuando lo guardado está viejo.
 import newsHandler from './news.js';
-import { pickModel, askJson, GROUP_SYSTEM, groupUser, readGroups, connectedBatches, redis, storageConfigured } from './_shared.js';
+import { pickModel, askJson, GROUP_SYSTEM, groupUser, readGroups, connectedBatches, neutralizeTitles, redis, storageConfigured } from './_shared.js';
 
 const MIN_MS = 20 * 60 * 1000;
 const fields = ({ title, summary, link, source, country, language, pubDate, topics, topic }) => ({ title, summary: String(summary || '').slice(0, 400), link, source, country, language, pubDate, topics, topic });
@@ -35,8 +35,9 @@ export default async function handler(req, res) {
       const out = await askJson(model, key, GROUP_SYSTEM, groupUser(list));
       for (const g of readGroups(out, list)) groups.push({ title: g.title, topic: g.topic, articles: g.ids.map(i => fields(list[i])) });
     }
+    await neutralizeTitles(groups.map(g => Object.assign(g, { headlines: g.articles.map(a => a.title) })), model, key);
     const found = groups.filter(g => new Set(g.articles.map(a => a.source)).size > 1)
-      .sort((a, b) => b.articles.length - a.articles.length).slice(0, 40);
+      .sort((a, b) => b.articles.length - a.articles.length).slice(0, 40).map(({ headlines, ...g }) => g);
     const state = { at: Date.now(), model, groups: found };
     await redis('SET', 'panorama:grupos', JSON.stringify(state), 'EX', 172800);
     return res.status(200).json({ ok: true, groups: found.length });

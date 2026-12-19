@@ -1,7 +1,7 @@
 // Evaluación contra Groq real: node tests/eval.mjs   (requiere GROQ_API_KEY; consume pocas llamadas)
 // Mide: agrupación (precisión/recall), datos encontrados, ausencias falsas y citas inexistentes.
 import { articles, expectedGroups, facts } from './cases.mjs';
-import { pickModel, askJson, GROUP_SYSTEM, groupUser, readGroups } from '../api/_shared.js';
+import { pickModel, askJson, GROUP_SYSTEM, groupUser, readGroups, isLoaded } from '../api/_shared.js';
 import handler from '../api/analyze.js';
 
 export function scoreGroups(found, expected) {
@@ -29,8 +29,10 @@ if (process.argv[1].endsWith('eval.mjs')) {
   const key = process.env.GROQ_API_KEY;
   if (!key) { console.log('Falta GROQ_API_KEY.'); process.exit(1); }
   const model = await pickModel(key);
-  const groups = readGroups(await askJson(model, key, GROUP_SYSTEM, groupUser(articles)), articles).map(g => g.ids);
+  const read = readGroups(await askJson(model, key, GROUP_SYSTEM, groupUser(articles)), articles);
+  const groups = read.map(g => g.ids);
   console.log('Modelo:', model, '\nAgrupación', scoreGroups(groups, expectedGroups));
+  console.log('Titulares con palabras valorativas (antes de la corrección automática):', read.filter(g => isLoaded(g.title)).length, 'de', read.length);
   const claimsByGroup = {};
   for (const g of new Set(articles.map(a => a.grupo))) {
     const idx = articles.map((a, i) => a.grupo === g ? i : -1).filter(i => i >= 0);
