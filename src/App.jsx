@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { enqueueTranslation, getTranslationCache, setTranslationCache } from './translationQueue';
 import { mediaProfiles, profileFor } from './mediaProfiles';
 import { CrossView, Framing } from './CrossView';
+import { OutletTag } from './MediaMark.jsx';
 import { timeSpan, timeAgo, fullDate } from './time';
 
 const topics = [
@@ -114,7 +115,7 @@ function SpectrumTag({ profile }) {
 function SourceProfile({ source, compact = false }) {
   const profile = profileFor(source);
   return <div className="source-profile">
-    <div className="source-profile-head"><div><strong>{profile.name}</strong><small>{profile.country} · {profile.kind}</small></div><SpectrumTag profile={profile}/></div>
+    <div className="source-profile-head"><div><OutletTag name={profile.name} strong size={24} /><small>{profile.country} · {profile.kind}</small></div><SpectrumTag profile={profile}/></div>
     {!compact && <><p>{profile.note}</p><dl><div><dt>Propiedad / control</dt><dd>{profile.ownership}</dd></div><div><dt>Financiación</dt><dd>{profile.funding}</dd></div><div><dt>Confianza de la ficha</dt><dd>{profile.confidence === 'high' ? 'Alta' : profile.confidence === 'medium' ? 'Media' : profile.confidence === 'low' ? 'Baja / discutida' : 'Sin evaluar'}</dd></div></dl></>}
   </div>;
 }
@@ -193,7 +194,7 @@ function ReaderView({ article, onClose }) {
     <section className="detail-modal article-reader" role="dialog" aria-modal="true" aria-labelledby="reader-title">
       <div className="modal-top"><span className="eyebrow">Lectura rápida</span>
         <span className="reader-top-actions">{article.link && <a href={article.link} target="_blank" rel="noreferrer">Original ↗</a>}<button className="icon-button" onClick={onClose} aria-label="Cerrar">×</button></span></div>
-      <p className="reader-meta"><strong>{profile.name}</strong><span>{profile.orientation}</span><span>{article.country || profile.country}</span>
+      <p className="reader-meta"><OutletTag name={profile.name} strong size={20} /><span>{profile.orientation}</span><span>{article.country || profile.country}</span>
         {when && <span><time dateTime={article.pubDate} title={fullDate(article.pubDate)}>{when}</time></span>}
         {state.minutes > 0 && <span>{state.minutes} min de lectura</span>}</p>
       <ArticleTranslation article={article} titleId="reader-title" hideSummary={state.status === 'ok'} />
@@ -209,7 +210,7 @@ function ArticleCard({ article, onRead }) {
   const profile = profileFor(article.source);
   return <article className="article-card">
     <div className="article-card-top"><span>{article.topicLabel || article.topic || 'Actualidad internacional'}</span><time>{formatDate(article.pubDate)}</time></div>
-    <div className="article-card-source"><strong>{profile.name}</strong><SpectrumTag profile={profile}/></div>
+    <div className="article-card-source"><OutletTag name={profile.name} strong /><SpectrumTag profile={profile}/></div>
     <ArticleTranslation article={article} compact />
     <div className="article-card-meta"><span>{article.country || profile.country}</span><span>{article.language?.toUpperCase() || 'Idioma no indicado'}</span><span>{profile.kind}</span></div>
     <div className="article-card-actions"><button className="open-story" onClick={onRead}>Lectura rápida →</button>{article.link && <a href={article.link} target="_blank" rel="noreferrer">Ir al original ↗</a>}</div>
@@ -488,7 +489,7 @@ export default function App() {
     </main>
     {isMobile && <nav className="bottom-nav" aria-label="Secciones">{[['coverage','Portada','M4 5h16M4 12h16M4 19h10'],['all','Notas','M5 4h14v16H5zM8 9h8M8 13h8M8 17h5'],['sources','Medios','M12 3a4 4 0 100 8 4 4 0 000-8zM4 21a8 8 0 0116 0']].map(([id,label,d])=><button key={id} type="button" className={view===id?'selected':''} aria-current={view===id?'page':undefined} onClick={()=>{setView(id);window.scrollTo?.(0,0);}}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d}/></svg><span>{label}</span></button>)}</nav>}
     <div className="toast" role="status" aria-live="polite">{toast}</div>
-    <footer><strong>PANORAMA</strong><span>Informarse también es conocer quién informa.</span><small>Proyecto personal · Versión 4.16 · Observatorio internacional de medios y coberturas</small></footer>
+    <footer><strong>PANORAMA</strong><span>Informarse también es conocer quién informa.</span><small>Proyecto personal · Versión 4.17 · Observatorio internacional de medios y coberturas</small></footer>
     {selectedSource && <div className="modal-backdrop source-backdrop" role="presentation" onMouseDown={e=>e.target===e.currentTarget&&setSelectedSource(null)}><section className="detail-modal source-detail" role="dialog" aria-modal="true" aria-labelledby="source-detail-title"><div className="modal-top"><span className="eyebrow">ARCHIVO DEL MEDIO · TODAS LAS NOTICIAS DISPONIBLES</span><button className="icon-button" onClick={()=>setSelectedSource(null)} aria-label="Cerrar">×</button></div><h2 id="source-detail-title">{selectedSourceProfile?.name}</h2><SourceProfile source={selectedSource}/><div className="source-detail-stats"><strong>{selectedSourceArticles.length}</strong><span>publicaciones que coinciden con los filtros</span><strong>{new Set(allArticles.filter(a=>profileFor(a.source).name===selectedSource).map(a=>a.story.id)).size}</strong><span>acontecimientos cubiertos</span></div><div className="source-detail-filters"><input value={sourceArticleQuery} onChange={e=>setSourceArticleQuery(e.target.value)} placeholder="Buscar en las noticias de este medio…" aria-label="Buscar noticias del medio"/><select value={sourceTopicFilter} onChange={e=>setSourceTopicFilter(e.target.value)} aria-label="Filtrar noticias por tema"><option value="all">Todos los temas</option>{topics.filter(t=>t.id!=='all').map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></div><div className="source-news-list">{selectedSourceArticles.map((article,index)=><article className="source-news-item" key={`${article.link||article.title}-${index}`}><span className="eyebrow">{article.topicLabel || article.story.topicLabel} · {formatDate(article.pubDate)}</span><ArticleTranslation article={article} compact /><div className="source-news-actions"><button className="open-story" onClick={()=>{setSelectedArticle(article);setSelectedSource(null)}}>Lectura rápida →</button><button className="open-story" onClick={()=>{setSelectedStory(article.story);setSelectedSource(null)}}>Ver acontecimiento →</button>{article.link&&<a href={article.link} target="_blank" rel="noreferrer">Original ↗</a>}</div></article>)}{!selectedSourceArticles.length&&<div className="state">No hay noticias de este medio que coincidan con los filtros actuales.</div>}</div></section></div>}
     <StoryDetail story={selectedStory} onClose={()=>setSelectedStory(null)} onRead={article=>{const story=selectedStory;setSelectedStory(null);setSelectedArticle({...article,story});}} onOpenSource={name=>{setSelectedStory(null);setSelectedSource(name);setSourceArticleQuery('');setSourceTopicFilter('all')}}/>
     <ArticleReader article={selectedArticle} onClose={()=>setSelectedArticle(null)}/>

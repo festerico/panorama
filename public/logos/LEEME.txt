@@ -1,0 +1,2 @@
+Poné acá los logos completos (SVG) de los medios y sumá su identificador en src/logos.js.
+Ejemplo: public/logos/el-pais.svg  ->  LOCAL_LOGOS = new Set(["el-pais"])

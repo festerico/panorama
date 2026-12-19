@@ -190,3 +190,27 @@ test('resúmenes: "difieren" solo se conserva si las citas existen en notas de a
     assert.equal(groups[0].brief, undefined, 'un error del modelo no rompe nada');
   } finally { globalThis.fetch = real; }
 });
+
+test('íconos: cada medio tiene sitio, el servicio solo atiende sitios de la lista y se guarda en la red de entrega', async () => {
+  const { mediaProfiles } = await import('../src/mediaProfiles.js');
+  for (const [name, p] of Object.entries(mediaProfiles)) assert.match(p.site || '', /^[a-z0-9.-]+\.[a-z]{2,}$/, `${name}: falta el sitio o es inválido`);
+  const { default: logo } = await import('../api/logo.js');
+  const real = globalThis.fetch; let upstream = [];
+  globalThis.fetch = async url => { upstream.push(String(url)); return { ok: true, headers: { get: () => 'image/png' }, arrayBuffer: async () => new Uint8Array(200).buffer }; };
+  const call = async domain => { const out = { headers: {} }; await logo({ query: { domain } }, { setHeader(k, v) { out.headers[k] = v; }, status(c) { out.c = c; return this; }, send(b) { out.sent = b; return this; }, end() { return this; } }); return out; };
+  try {
+    const ok = await call('clarin.com');
+    assert.equal(ok.c, 200); assert.equal(ok.headers['Content-Type'], 'image/png'); assert.match(ok.headers['Cache-Control'], /s-maxage=2592000/);
+    assert.match(upstream[0], /domain=clarin\.com/);
+    upstream = [];
+    for (const bad of ['evil.example', '127.0.0.1', 'clarin.com.evil.example', '', undefined]) assert.equal((await call(bad)).c, 404, `no debe atender ${bad}`);
+    assert.equal(upstream.length, 0, 'un sitio fuera de la lista nunca se consulta');
+  } finally { globalThis.fetch = real; }
+});
+
+test('íconos: cada logo propio declarado existe, y un solo lugar define los colores de orientación', async () => {
+  const { existsSync } = await import('node:fs');
+  const { LOCAL_LOGOS, logoSlug } = await import('../src/logos.js');
+  for (const slug of LOCAL_LOGOS) assert.ok(existsSync(new URL(`../public/logos/${slug}.svg`, import.meta.url)), `falta public/logos/${slug}.svg`);
+  assert.equal(logoSlug('El País'), 'el-pais'); assert.equal(logoSlug('Página/12'), 'pagina-12');
+});

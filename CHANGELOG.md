@@ -1,5 +1,10 @@
 # Historial
 
+## 4.17
+- Íconos de los medios en lugar de recuadros con el nombre: cada medio lleva su ícono dentro de un aro del color de su orientación. Si el ícono no carga, se muestran las iniciales.
+- Nuevo servicio `/api/logo`, que solo atiende los sitios de la lista de medios y guarda el ícono un mes en la red de entrega.
+- Se puede reemplazar el ícono por el logo completo de un medio (`public/logos/` y `src/logos.js`).
+
 ## 4.16
 - Memoria móvil de 72 horas en el servidor: la agrupación se hace sobre las notas de los últimos tres días, no solo sobre lo que trae cada feed en cada consulta.
 - Lectura en niveles: cada tarjeta muestra "En común" y "Difieren" (las diferencias solo se publican si sus citas existen en las notas); el detalle abre con "En un minuto" y plega los datos a cinco.

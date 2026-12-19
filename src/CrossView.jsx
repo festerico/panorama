@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { coverageStats } from './coverage.js';
+import { MediaMark, OutletTag, spectrumColor } from './MediaMark.jsx';
 import { timeAgo, timeSpan, fullDate } from './time.js';
 import { loadKeywords, saveKeywords, expandTerm, matchArticles, matchGroup } from './keywords.js';
 import { pickConnected } from '../api/_shared.js';
@@ -23,7 +24,7 @@ async function analyze(mode, items) {
 }
 
 const isLocal = a => (a.country || profileFor(a.source).country) === 'Argentina';
-const sides = [['left', 'Izq.', '#c0504d'], ['center', 'Centro', '#8e7cc3'], ['right', 'Der.', '#3d78b8'], ['public', 'Público', '#4e9a6b'], ['unknown', 'Sin clasificar', '#999']];
+const sides = [['left', 'Izq.', spectrumColor('left')], ['center', 'Centro', spectrumColor('center')], ['right', 'Der.', spectrumColor('right')], ['public', 'Público', spectrumColor('public')], ['unknown', 'Sin clasificar', spectrumColor('unknown')]];
 
 const TOPICS = [['politics','Política'],['war','Guerras'],['geopolitics','Geopolítica'],['economy','Economía'],['technology','Tecnología'],['science','Ciencia'],['climate','Clima'],['energy','Energía'],['health','Salud'],['society','Sociedad'],['sports','Deportes']];
 const FAV_KEY = 'panorama:favoritos';
@@ -58,8 +59,8 @@ function OneMinute({ list, claims, frame }) {
   return <section className="cross-minute" aria-label="En un minuto">
     <h3>En un minuto</h3>
     {common.length > 0 && <p><b>En todos los medios:</b> {common.map(c => c.claim).join(' · ')}</p>}
-    {solo.length > 0 && <><p><b>Lo que informa un solo medio:</b></p><ul>{solo.map(({ c }) => <li key={c.claim}><span className="who">{names[Number(Object.keys(c.support)[0])]}</span> {c.claim}</li>)}</ul></>}
-    {naming.length > 0 && <><p><b>Cómo lo nombran</b> <small>(interpretación automática)</small></p><ul>{naming.map(({ n, terms }) => <li key={n}><span className="who">{names[n]}</span> {terms}</li>)}</ul></>}
+    {solo.length > 0 && <><p><b>Lo que informa un solo medio:</b></p><ul>{solo.map(({ c }) => <li key={c.claim}><OutletTag name={names[Number(Object.keys(c.support)[0])]} strong /> {c.claim}</li>)}</ul></>}
+    {naming.length > 0 && <><p><b>Cómo lo nombran</b> <small>(interpretación automática)</small></p><ul>{naming.map(({ n, terms }) => <li key={n}><OutletTag name={names[n]} strong /> {terms}</li>)}</ul></>}
   </section>;
 }
 
@@ -74,7 +75,7 @@ function CoverageMap({ list, claims, frame, reveal }) {
     {claims.length > 0 && <div className="cross-matrix" style={{ gridTemplateColumns: `minmax(90px,1.4fr) repeat(${claims.length}, 1fr)` }} role="table" aria-label="Datos informados por cada medio">
       <span />{claims.map((c, k) => <button key={k} type="button" className="cross-col" title={c.claim} onClick={() => go(k)}>{k + 1}</button>)}
       {rows.map(n => <React.Fragment key={n}>
-        <span className="cross-rowname" style={{ borderLeftColor: colorOf(profiles[n].spectrum) }}>{profiles[n].name}</span>
+        <span className="cross-rowname"><OutletTag name={profiles[n].name} size={16} /></span>
         {claims.map((c, k) => c.support[n] !== undefined
           ? <i key={k} className={`dot on ${stats.kinds[k] === 'exclusivo' ? 'solo' : ''}`} style={{ background: colorOf(profiles[n].spectrum) }} title={`${profiles[n].name} informa: ${c.claim}`} />
           : <i key={k} className="dot" title={`No se encontró en ${profiles[n].name}: ${c.claim}`} />)}
@@ -84,7 +85,7 @@ function CoverageMap({ list, claims, frame, reveal }) {
     <ul className="cross-media-list">{rows.map(n => {
       const m = stats.media[n], t = frame.texts?.[n];
       return <li key={n}>
-        <div className="cross-media-head"><strong>{profiles[n].name}</strong><em style={{ borderColor: colorOf(profiles[n].spectrum) }}>{spectrumName[profiles[n].spectrum] || profiles[n].orientation}</em></div>
+        <div className="cross-media-head"><OutletTag name={profiles[n].name} strong size={20} /><em style={{ borderColor: colorOf(profiles[n].spectrum) }}>{spectrumName[profiles[n].spectrum] || profiles[n].orientation}</em></div>
         <div className="cross-meter" title={`${m.reported} de ${claims.length} datos`}><i style={{ width: `${Math.round(m.share * 100)}%`, background: colorOf(profiles[n].spectrum) }} /></div>
         <small>{m.reported}/{claims.length} datos{m.exclusive ? ` · ${m.exclusive} solo acá` : ''}{m.missed ? ` · no trae ${m.missed} que la mayoría sí` : ''}</small>
         {t?.focus && <p className="cross-focus"><b>Énfasis:</b> {t.focus}</p>}
@@ -110,7 +111,7 @@ function ReadList({ list, onRead }) {
     <ul>{list.map(a => {
       const p = profileFor(a.source);
       return <li key={a.link || a.title}>
-        <span className="cross-read-dot" style={{ background: colorOf(p.spectrum) }} aria-hidden="true" />
+        <MediaMark name={p.name} size={24} />
         <div className="cross-read-body"><strong>{p.name}</strong> <small>{spectrumName[p.spectrum] || p.orientation}{a.pubDate && <> · <time dateTime={a.pubDate} title={fullDate(a.pubDate)}>{timeAgo(a.pubDate)}</time></>}</small>
           <a href={a.link} target="_blank" rel="noreferrer">{a.title}</a></div>
         <div className="cross-read-actions">
@@ -149,9 +150,9 @@ export function Framing({ articles, onRead }) {
     {!claims.length && <p>No se pudo verificar ningún dato con citas.</p>}
     <ul className="cross-claims">{claims.map((c, k) => (showAll || k < 5) && {c, k}).filter(Boolean).map(({ c, k }) => {
       const have = Object.keys(c.support).map(Number);
-      const kind = have.length === list.length ? 'Todos' : have.length === 1 ? `Solo ${names[have[0]]}` : null;
+      const kind = have.length === list.length ? 'Todos' : have.length === 1 ? 'Solo' : null;
       return <li key={k} id={`claim-${k}`}><details><summary><span className="cross-n">{k + 1}</span>{c.claim}
-        <span>{kind ? <b>{kind}</b> : names.map((name, n) => <b key={n} className={have.includes(n) ? '' : 'off'}>{name}</b>)}</span></summary>
+        <span className="cross-who">{kind === 'Todos' ? <em className="cross-kind">Todos</em> : kind === 'Solo' ? <><em className="cross-kind">Solo</em> <OutletTag name={names[have[0]]} /></> : names.map((name, n) => <OutletTag key={n} name={name} dim={!have.includes(n)} />)}</span></summary>
         {have.map(n => <blockquote key={n}><strong><a href={list[n].link} target="_blank" rel="noreferrer">{names[n]} ↗</a>:</strong> “{c.support[n]}”</blockquote>)}
       </details></li>;
     })}</ul>
@@ -162,7 +163,7 @@ export function Framing({ articles, onRead }) {
       const p = profileFor(a.source), t = frame.texts?.[n];
       const color = (sides.find(x => x[0] === p.spectrum) || sides[4])[2];
       return <article key={a.link || n} className="cross-card" style={{ borderTopColor: color }}>
-        <header><strong>{p.name}</strong><em style={{ borderColor: color }}>{spectrumName[p.spectrum] || p.orientation}</em></header>
+        <header><OutletTag name={p.name} strong size={20} /><em style={{ borderColor: color }}>{spectrumName[p.spectrum] || p.orientation}</em></header>
         <a href={a.link} target="_blank" rel="noreferrer">{t?.title || a.title} ↗</a>
         {t?.title && t.title !== a.title && <small className="cross-original">{a.title}</small>}
         <small className="cross-depth">{t?.full ? 'Basado en la nota completa' : 'Solo titular y resumen'}</small>
@@ -265,7 +266,7 @@ export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, on
   }, [lead?.title]);
   const card = (g, i) => <article key={g.title + i} className="cross-story">
     <button type="button" onClick={() => onOpen({ title: g.title, articles: g.articles, topicLabel: 'Cobertura comparada' })}>{g.title}</button>
-    <p className="cross-media">{[...new Map(g.articles.map(a => [profileFor(a.source).name, profileFor(a.source)])).values()].map(p => <span key={p.name} className="cm"><i style={{ background: colorOf(p.spectrum) }} aria-hidden="true" />{p.name}</span>)}</p>
+    <p className="cross-media">{[...new Map(g.articles.map(a => [profileFor(a.source).name, profileFor(a.source)])).values()].map(p => <span key={p.name} className="cm"><MediaMark name={p.name} size={16} />{p.name}</span>)}</p>
     <GroupTime articles={g.articles} />
     {g.brief && <div className="cross-brief"><p><b>En común:</b> {g.brief.common}</p>{g.brief.differ && <p><b>Difieren:</b> {g.brief.differ}</p>}</div>}
     {outletCount(g) < MIN_OUTLETS && <p className="cross-limited">Cobertura limitada: {outletCount(g)} medios, la comparación es parcial.</p>}
@@ -317,7 +318,7 @@ function GroupTime({ articles }) {
 function LooseNote({ a }) {
   return <article className="cross-story">
     <a href={a.link} target="_blank" rel="noreferrer">{a.title} ↗</a>
-    <p className="cross-media"><span className="cm"><i style={{ background: colorOf(profileFor(a.source).spectrum) }} aria-hidden="true" />{profileFor(a.source).name}</span>{a.pubDate && <> · <time dateTime={a.pubDate} title={fullDate(a.pubDate)}>{timeAgo(a.pubDate)}</time></>}</p>
+    <p className="cross-media"><span className="cm"><MediaMark name={profileFor(a.source).name} size={16} />{profileFor(a.source).name}</span>{a.pubDate && <> · <time dateTime={a.pubDate} title={fullDate(a.pubDate)}>{timeAgo(a.pubDate)}</time></>}</p>
   </article>;
 }
 

@@ -24,3 +24,6 @@ Un mismo hecho, distintas miradas. Reúne noticias argentinas e internacionales 
 ## Límites
 
 Las orientaciones salen de evaluadores externos o de clasificación propia y están marcadas con su nivel de confianza en `src/mediaProfiles.js`. El análisis de encuadre es una interpretación automática; los datos con cita están verificados contra el texto leído. Las funciones de Groq y `/api/article` (que descarga páginas públicas https para la lectura rápida) no tienen protección contra uso ajeno.
+
+## Íconos de los medios
+Cada ficha en `src/mediaProfiles.js` tiene un campo `site`. `/api/logo?domain=...` descarga el ícono del sitio y lo entrega desde la propia app. Para usar un logo completo, guardalo en `public/logos/<identificador>.svg` y agregá el identificador en `src/logos.js` (ver `public/logos/LEEME.txt`). Los logos son marcas de cada medio: conviene tener permiso si la app deja de ser de uso personal.
