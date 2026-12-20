@@ -104,7 +104,7 @@ test('lectura rápida: muestra el texto de la nota primero, traduce a pedido y d
   assert.match(reader.querySelector('.reader-meta').textContent, /BBC News/);
   assert.match(reader.querySelector('.reader-meta').textContent, /min de lectura/);
   assert.equal(reader.querySelector('.reader-about').hasAttribute('open'), false, 'la ficha del medio está plegada');
-  assert.equal(reader.querySelector('h3'), null, 'ya no hay una sección "Quién informa" ocupando espacio');
+  assert.ok(!reader.querySelector('h3'), 'ya no hay una sección "Quién informa" ocupando espacio');
   await React.act(async () => [...reader.querySelectorAll('.reader-tools button')].find(b => /Traducir/.test(b.textContent)).click());
   await tick();
   assert.match(reader.querySelector('.reader-text').textContent, /Traducción uno\./);
@@ -152,10 +152,10 @@ test('celular: encabezado compacto, barra inferior sin mapa, botón de actualiza
     await React.act(async () => view.render(React.createElement(App)));
     await tick(); await tick();
     assert.ok(el.querySelector('.mobile-top'), 'encabezado compacto');
-    assert.equal(el.querySelector('.masthead'), null, 'sin el encabezado grande de escritorio');
-    assert.equal(el.querySelector('.nav-row'), null, 'sin la barra superior de escritorio');
+    assert.ok(!el.querySelector('.masthead'), 'sin el encabezado grande de escritorio');
+    assert.ok(!el.querySelector('.nav-row'), 'sin la barra superior de escritorio');
     const labels = [...el.querySelectorAll('.bottom-nav button')].map(b => b.textContent.trim());
-    assert.deepEqual(labels, ['Portada', 'Notas', 'Medios'], 'el mapa no existe en el celular');
+    assert.deepEqual(labels, ['Portada', 'Notas', 'Burbuja', 'Medios'], 'el mapa no existe en el celular y la burbuja tiene su lugar');
     assert.ok(el.querySelector('.mobile-top .update-btn.top'), 'actualizar siempre a la vista, en el encabezado');
     assert.equal(el.querySelectorAll('.update-btn').length, 1);
     assert.ok(!/Mapa/.test(el.textContent), 'no queda ninguna referencia al mapa');
@@ -222,4 +222,53 @@ test('medios: cada ficha muestra si su feed responde, para detectar fuentes caí
   assert.match(card('El Destape').querySelector('.feed-state').textContent, /Feed sin respuesta/);
   assert.match(card('Cenital').querySelector('.feed-state').textContent, /Feed sin notas/);
   assert.match(card('La Derecha Diario').querySelector('.feed-state').textContent, /Sin feed conectado|Feed/);
+});
+
+test('tu burbuja: aparece en la navegación, la portada ofrece elegir medios, y cambiar de sección no vuelve a pedir ni a agrupar', async () => {
+  let stateCalls = 0;
+  const when = h => new Date(Date.now() - h * 36e5).toISOString();
+  const groups = [{ title: 'Hecho sin tus medios', topic: 'politics', articles: ['Página/12', 'Clarín', 'La Nación'].map((s, i) => ({ ...art(s, 'n' + i), pubDate: when(i + 1) })) }];
+  globalThis.fetch = async url => {
+    url = String(url);
+    if (url.includes('/api/state')) { stateCalls++; return { ok: true, json: async () => ({ at: Date.now(), groups }) }; }
+    if (url.includes('/api/news')) return { ok: true, json: async () => ({ articles: [art('Clarín', 'x', 'Argentina')], articlesCount: 1, fetchedAt: new Date().toISOString() }) };
+    return { ok: true, json: async () => ({ groups: [] }) };
+  };
+  localStorage.clear();
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const view = createRoot(el); roots.push(view);
+  await React.act(async () => view.render(React.createElement(App)));
+  await tick(); await tick();
+  const nav = [...el.querySelectorAll('.nav-row .main-nav button')].map(b => b.textContent.trim());
+  assert.deepEqual(nav, ['Portada', 'Tu burbuja', 'Mapa', 'Todas las notas', 'Medios']);
+  const banner = el.querySelector('.cross-onboard');
+  assert.ok(banner, 'sin medios elegidos, la portada invita a elegirlos');
+  assert.match(banner.textContent, /¿Qué medios leés\?/);
+  assert.equal(stateCalls, 1);
+  await React.act(async () => [...banner.querySelectorAll('button')].find(b => /Elegir mis medios/.test(b.textContent)).click());
+  await tick();
+  assert.ok(el.querySelector('.bubble'), 'abre la sección Tu burbuja');
+  assert.ok(el.querySelector('div[hidden] .cross-view'), 'la portada sigue montada, solo oculta');
+  const box = [...el.querySelectorAll('.cross-mine-grid label')].find(l => l.textContent.includes('Infobae')).querySelector('input');
+  await React.act(async () => box.click());
+  await tick();
+  assert.match(el.querySelector('.bubble').textContent, /Tus 1 medio: 1 de derecha o centroderecha/);
+  assert.match(el.querySelector('.bubble').textContent, /Lo que tus medios no cubrieron/, 'los hechos agrupados de la portada llegan a la burbuja');
+  await React.act(async () => [...el.querySelectorAll('.nav-row .main-nav button')].find(b => b.textContent.trim() === 'Portada').click());
+  await tick();
+  assert.equal(stateCalls, 1, 'volver a la portada no pide nada de nuevo');
+  assert.match(el.textContent, /Fuera de tu burbuja/, 'la portada ya usa los medios elegidos');
+  assert.ok(!el.querySelector('.cross-onboard'), 'con medios elegidos ya no insiste');
+});
+
+test('tu burbuja: "Ahora no" descarta la invitación y no vuelve a aparecer', async () => {
+  globalThis.fetch = async url => ({ ok: true, json: async () => (String(url).includes('/api/news') ? { articles: [art('Clarín', 'x')], articlesCount: 1, fetchedAt: new Date().toISOString() } : String(url).includes('/api/state') ? { unavailable: true } : { groups: [] }) });
+  localStorage.clear();
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const view = createRoot(el); roots.push(view);
+  await React.act(async () => view.render(React.createElement(App)));
+  await tick(); await tick();
+  await React.act(async () => [...el.querySelectorAll('.cross-onboard button')].find(b => /Ahora no/.test(b.textContent)).click());
+  assert.ok(!el.querySelector('.cross-onboard'));
+  assert.equal(localStorage.getItem('panorama:burbuja-aviso'), '1');
 });

@@ -7,3 +7,4 @@ dist/
 tests/.cv.mjs
 tests/.app.mjs
 tests/.mm.mjs
+tests/.bubble.mjs

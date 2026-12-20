@@ -1,5 +1,8 @@
 # Panorama
 
+**Objetivo:** que leer noticias no confirme lo que el lector ya piensa. La app no dice quién tiene razón: muestra qué cuenta cada posición, qué reconocen en común, qué deja afuera cada una y qué hechos quedan fuera de la burbuja de quien lee.
+Principios: no dar veredictos; separar datos (verificados con cita) de encuadres (interpretación automática); decir cuándo la evidencia es débil (clasificaciones de baja confianza, pocos medios, un lado ausente); y no sugerir una simetría que no existe: que una mirada aparezca no prueba que tenga el mismo respaldo.
+
 Un mismo hecho, distintas miradas. Reúne noticias argentinas e internacionales por RSS, agrupa las que cuentan el mismo hecho (aunque estén en distintos idiomas) y compara cómo lo presenta cada medio, con su orientación.
 
 ## Cómo funciona
@@ -24,6 +27,9 @@ Un mismo hecho, distintas miradas. Reúne noticias argentinas e internacionales 
 ## Límites
 
 Las orientaciones salen de evaluadores externos o de clasificación propia y están marcadas con su nivel de confianza en `src/mediaProfiles.js`. El análisis de encuadre es una interpretación automática; los datos con cita están verificados contra el texto leído. Las funciones de Groq y `/api/article` (que descarga páginas públicas https para la lectura rápida) no tienen protección contra uso ajeno.
+
+## Tu burbuja
+El lector marca los medios que lee (`src/mine.js`, solo en su navegador). `src/perspectives.js` calcula, con código y sin el modelo, la composición de esa dieta, qué hechos bien cubiertos no cubrió ninguno de sus medios (`bubbleReport`) y en cuáles los ve desde un solo lado. `src/Bubble.jsx` es la sección; `MineContrast` (en `CrossView.jsx`) compara sus medios con el resto dentro de cada hecho.
 
 ## Íconos de los medios
 Cada ficha en `src/mediaProfiles.js` tiene un campo `site`. `/api/logo?domain=...` descarga el ícono del sitio y lo entrega desde la propia app. Para usar un logo completo, guardalo en `public/logos/<identificador>.svg` y agregá el identificador en `src/logos.js` (ver `public/logos/LEEME.txt`). Los logos son marcas de cada medio: conviene tener permiso si la app deja de ser de uso personal.

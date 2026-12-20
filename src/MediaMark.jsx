@@ -26,6 +26,6 @@ export function MediaMark({ name, size = 18 }) {
 }
 
 // Nombre del medio con su ícono, sin recuadro.
-export function OutletTag({ name, dim = false, strong = false, size = 18 }) {
-  return <span className={`outlet${dim ? ' off' : ''}`}><MediaMark name={name} size={size} /><span className={strong ? 'outlet-name strong' : 'outlet-name'}>{name}</span></span>;
+export function OutletTag({ name, dim = false, strong = false, size = 18, mine = false }) {
+  return <span className={`outlet${dim ? ' off' : ''}`}><MediaMark name={name} size={size} /><span className={strong ? 'outlet-name strong' : 'outlet-name'}>{name}</span>{mine && <small className="mine">tu medio</small>}</span>;
 }

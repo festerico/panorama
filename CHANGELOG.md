@@ -1,5 +1,18 @@
 # Historial
 
+## 4.20
+- "Tu burbuja" pasa a ser una sección propia (en la barra superior y en la inferior del celular): de dónde viene lo que leés (composición de tus medios por posición), cuántos hechos importantes quedaron afuera hoy, lo que tus medios no cubrieron, lo que ves desde un solo lado y un acceso directo a leer a un medio de otra posición.
+- En el detalle de cada hecho, "Tus medios frente al resto": lo que tus medios no mencionan y lo que solo informan ellos, con la advertencia de que no prueba omisión.
+- La portada invita a elegir medios la primera vez ("Ahora no" se recuerda) y ahora permanece montada: cambiar de sección no vuelve a pedir ni a agrupar.
+- Los medios elegidos se comparten entre secciones; "Borrar mis datos" limpia todo lo guardado por la app en el navegador, con confirmación.
+
+## 4.19
+- Panorama por posición: en cada hecho, tres columnas (izquierda y centroizquierda, centro, derecha y centroderecha) con lo que destaca cada lado, lo que solo cuenta y lo que no menciona, y un aviso cuando un lado no cubrió el hecho. Todo se calcula con código a partir de los datos con cita.
+- Puntos ciegos: las tarjetas marcan los hechos que solo cubren medios de un lado.
+- Tu burbuja: se pueden marcar los medios habituales (se guardan solo en el navegador); la portada muestra "Fuera de tu burbuja" y avisa cuando tus medios cubren un hecho desde un solo lado.
+- "En un minuto" prioriza los datos que reconocen medios de posiciones distintas.
+- Pruebas: las comparaciones de elementos de la página usan booleanos, para que un fallo no agote la memoria al imprimirse.
+
 ## 4.18
 - La pestaña Argentina filtra por de qué trata la noticia y no por el país del medio; Internacional muestra el resto. En "Todas las notas" el filtro de país pasó a llamarse "País del medio".
 - Se corrigió la fila de medios de las tarjetas (sin separación en escritorio) y se agrandaron los íconos.

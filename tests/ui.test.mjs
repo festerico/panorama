@@ -138,7 +138,7 @@ test('detalle: con menos de tres medios avisa que la comparación es limitada', 
   const v3 = createRoot(el3);
   await React.act(async () => v3.render(React.createElement(Framing, { articles: [art('BBC News', 'a'), art('CNN', 'b'), art('Clarín', 'c')] })));
   await tick();
-  assert.equal(el3.querySelector('.cross-note'), null);
+  assert.ok(!el3.querySelector('.cross-note'));
 });
 
 test('lectura en niveles: la tarjeta trae "en común / difieren" y el detalle abre con "En un minuto" y los datos plegados', async () => {
@@ -162,7 +162,7 @@ test('lectura en niveles: la tarjeta trae "en común / difieren" y el detalle ab
   await tick();
   const minute = el.querySelector('.cross-minute');
   assert.ok(minute, 'resumen de un minuto');
-  assert.match(minute.textContent, /En todos los medios: dato 0/);
+  assert.match(minute.textContent, /Lo que reconocen medios de posiciones distintas: dato 0/, 'con medios de lados distintos, el piso común es lo primero');
   assert.match(minute.textContent, /Solo|Lo que informa un solo medio/);
   assert.match(minute.textContent, /Cómo lo nombran/);
   assert.equal(el.querySelectorAll('.cross-claims > li').length, 5, 'cinco datos visibles al principio');
@@ -202,4 +202,114 @@ test('portada: la pestaña Argentina muestra hechos sobre Argentina y Internacio
   await press('Todo'); assert.equal(visible().length, 2);
   await press('Argentina'); assert.deepEqual(visible(), ['Milei firma un decreto sobre importaciones']);
   await press('Internacional'); assert.deepEqual(visible(), ['Terremoto en el noroeste de China']);
+});
+
+test('panorama por posición: tres columnas con lo que destaca cada lado, y un aviso claro cuando un lado no cubrió el hecho', async () => {
+  localStorage.clear();
+  const claims = [{ claim: 'dato común', support: { 0: 'a', 1: 'a', 2: 'a' } }, { claim: 'dato solo del centro', support: { 1: 'a' } }, { claim: 'dato que la izquierda no menciona', support: { 1: 'a', 2: 'a' } }];
+  const texts = [{ focus: 'destaca el costo social' }, { focus: 'destaca el acuerdo político' }, { focus: 'destaca el efecto fiscal' }];
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ claims, texts }) });
+  let el = document.createElement('div'); document.body.appendChild(el);
+  let view = createRoot(el);
+  await React.act(async () => view.render(React.createElement(Framing, { articles: [art('Página/12', 'a'), art('Clarín', 'b'), art('La Nación', 'c')] })));
+  await tick();
+  const cols = [...el.querySelectorAll('.cross-side-col')];
+  assert.equal(cols.length, 3);
+  assert.deepEqual(cols.map(c => c.querySelector('h4').textContent), ['Izquierda y centroizquierda', 'Centro', 'Derecha y centroderecha']);
+  assert.match(cols[0].textContent, /Página\/12/); assert.match(cols[0].textContent, /destaca el costo social/);
+  assert.match(cols[1].textContent, /Solo lo cuenta este lado/); assert.match(cols[1].textContent, /dato solo del centro/);
+  assert.match(cols[0].textContent, /No lo menciona/); assert.match(cols[0].textContent, /dato que la izquierda no menciona/);
+  assert.match(el.querySelector('.cross-sides-note').textContent, /no significa que tenga el mismo respaldo/);
+
+  el = document.createElement('div'); document.body.appendChild(el);
+  view = createRoot(el);
+  await React.act(async () => view.render(React.createElement(Framing, { articles: [art('Página/12', 'a'), art('El Destape', 'b'), art('Clarín', 'c')] })));
+  await tick();
+  const empty = el.querySelector('.cross-side-col.empty');
+  assert.ok(empty, 'la derecha no cubrió el hecho');
+  assert.match(empty.textContent, /Derecha y centroderecha/);
+  assert.match(empty.textContent, /Ningún medio de este lado cubrió el hecho/);
+});
+
+test('punto ciego y burbuja: la tarjeta avisa lo que solo cubre un lado y lo que tus medios no cubrieron', async () => {
+  localStorage.clear();
+  localStorage.setItem('panorama:mis-medios', JSON.stringify(['Infobae', 'TN']));
+  const at = h => new Date(Date.now() - h * 36e5).toISOString();
+  const mk = (title, sources) => ({ title, topic: 'politics', articles: sources.map((s, i) => ({ ...art(s, title + i), pubDate: at(i + 1) })) });
+  const groups = [mk('Hecho que solo cubre un lado', ['Página/12', 'El Destape', 'RFI Español']), mk('Hecho que tus medios no cubrieron', ['Página/12', 'Clarín', 'La Nación']), mk('Hecho que tus medios cubren desde un lado', ['Infobae', 'La Nación', 'Página/12']), mk('Hecho cubierto por todos', ['Infobae', 'TN', 'RFI Español'])];
+  globalThis.fetch = async url => ({ ok: true, json: async () => (String(url).includes('/api/state') ? { at: Date.now(), groups } : {}) });
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const view = createRoot(el);
+  await React.act(async () => view.render(React.createElement(CrossView, { articles: [art('Clarín', 'x')], loading: false, error: '', onOpen() {} })));
+  await tick(); await tick();
+  const card = t => [...el.querySelectorAll('.cross-story')].find(a => a.querySelector('button')?.textContent === t);
+  assert.match(card('Hecho que solo cubre un lado').querySelector('.cross-blind').textContent, /Punto ciego: solo lo cubren medios de la izquierda o el centroizquierda/);
+  assert.match(el.textContent, /Fuera de tu burbuja/);
+  assert.match(card('Hecho que tus medios no cubrieron').querySelector('.cross-bubble').textContent, /ninguno de tus medios lo cubrió/);
+  const oneSide = card('Hecho que tus medios cubren desde un lado');
+  assert.ok(!oneSide.querySelector('.cross-blind'), 'tiene dos lados: no es punto ciego');
+  assert.ok(!card('Hecho cubierto por todos').querySelector('.cross-bubble'), 'sus medios cubren el hecho desde dos posiciones: no hay aviso');
+  assert.match(oneSide.querySelector('.cross-bubble').textContent, /Tus medios lo cubren desde la derecha o la centroderecha/, 'Infobae es el único de sus medios en ese hecho y hay otras posiciones');
+});
+
+test('mis medios: se eligen en el panel, se guardan en el navegador y activan los avisos', async () => {
+  localStorage.clear();
+  const at = h => new Date(Date.now() - h * 36e5).toISOString();
+  const groups = [{ title: 'Hecho sin tus medios', topic: 'politics', articles: ['Página/12', 'Clarín', 'La Nación'].map((s, i) => ({ ...art(s, 'h' + i), pubDate: at(i + 1) })) }, { title: 'Otro hecho', topic: 'politics', articles: ['BBC News', 'CNN', 'Wired'].map((s, i) => ({ ...art(s, 'o' + i), pubDate: at(i + 1) })) }];
+  globalThis.fetch = async url => ({ ok: true, json: async () => (String(url).includes('/api/state') ? { at: Date.now(), groups } : {}) });
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const view = createRoot(el);
+  await React.act(async () => view.render(React.createElement(CrossView, { articles: [art('Clarín', 'x')], loading: false, error: '', onOpen() {} })));
+  await tick(); await tick();
+  assert.doesNotMatch(el.textContent, /Fuera de tu burbuja/, 'sin medios elegidos no hay avisos');
+  await React.act(async () => [...el.querySelectorAll('.cross-tabs button')].find(b => b.textContent === 'Elegir temas').click());
+  const box = [...el.querySelectorAll('.cross-mine-grid label')].find(l => l.textContent.includes('Infobae')).querySelector('input');
+  await React.act(async () => box.click());
+  assert.deepEqual(JSON.parse(localStorage.getItem('panorama:mis-medios')), ['Infobae']);
+  assert.match(el.textContent, /Mis medios habituales \(1\)/);
+  await tick();
+  assert.match(el.textContent, /Fuera de tu burbuja/, 'ahora la app muestra lo que Infobae no cubrió');
+});
+
+test('en un minuto: prioriza los datos que reconocen medios de posiciones distintas', async () => {
+  localStorage.clear();
+  const claims = [{ claim: 'dato reconocido por ambos lados', support: { 0: 'a', 1: 'a' } }, { claim: 'dato solo de un lado', support: { 0: 'a' } }];
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ claims, texts: [] }) });
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const view = createRoot(el);
+  await React.act(async () => view.render(React.createElement(Framing, { articles: [art('Página/12', 'a'), art('La Nación', 'b'), art('Wired', 'c')] })));
+  await tick();
+  assert.match(el.querySelector('.cross-minute').textContent, /Lo que reconocen medios de posiciones distintas: dato reconocido por ambos lados/);
+});
+
+test('detalle con tus medios: lo que no mencionan y lo que solo informan, con la advertencia de que no prueba omisión', async () => {
+  localStorage.clear();
+  localStorage.setItem('panorama:mis-medios', JSON.stringify(['Infobae']));
+  const claims = [{ claim: 'dato que todos informan', support: { 0: 'a', 1: 'a', 2: 'a' } }, { claim: 'dato que tus medios no mencionan', support: { 1: 'a', 2: 'a' } }, { claim: 'dato solo de tus medios', support: { 0: 'a' } }];
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ claims, texts: [] }) });
+  let el = document.createElement('div'); document.body.appendChild(el);
+  let view = createRoot(el);
+  await React.act(async () => view.render(React.createElement(Framing, { articles: [art('Infobae', 'a'), art('Página/12', 'b'), art('La Nación', 'c')] })));
+  await tick();
+  const box = el.querySelector('.cross-mine-contrast');
+  assert.ok(box);
+  assert.match(box.textContent, /Lo que tus medios no mencionan y informan otros/);
+  assert.match(box.textContent, /dato que tus medios no mencionan/);
+  assert.match(box.textContent, /Lo que solo informan tus medios/);
+  assert.match(box.textContent, /dato solo de tus medios/);
+  assert.match(box.textContent, /no prueba que lo haya omitido a propósito/);
+  assert.match(el.textContent, /tu medio/, 'el medio propio se marca en el panorama');
+
+  el = document.createElement('div'); document.body.appendChild(el);
+  view = createRoot(el);
+  await React.act(async () => view.render(React.createElement(Framing, { articles: [art('Página/12', 'b'), art('La Nación', 'c'), art('Clarín', 'd')] })));
+  await tick();
+  assert.match(el.querySelector('.cross-mine-contrast').textContent, /Ninguno de tus medios habituales cubrió este hecho/);
+
+  localStorage.clear();
+  el = document.createElement('div'); document.body.appendChild(el);
+  view = createRoot(el);
+  await React.act(async () => view.render(React.createElement(Framing, { articles: [art('Página/12', 'b'), art('La Nación', 'c'), art('Clarín', 'd')] })));
+  await tick();
+  assert.ok(!el.querySelector('.cross-mine-contrast'), 'sin medios elegidos no aparece');
 });
