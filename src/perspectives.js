@@ -96,3 +96,22 @@ export function mineContrast(list, claims, mine) {
     theyMiss: claims.filter(c => sup(c).length && !sup(c).some(n => mineIdx.includes(n))),
     onlyMine: others ? claims.filter(c => sup(c).length && sup(c).every(n => mineIdx.includes(n))) : [] };
 }
+
+const firstPerOutlet = articles => { const seen = new Set(); return articles.filter(a => { const n = profileFor(a.source).name; return !seen.has(n) && seen.add(n); }); };
+
+// Cómo titula el mismo hecho cada posición: los titulares reales de los medios del lector y, por cada posición, los de otros medios.
+export function contrastFor(group, mine = []) {
+  const isMine = a => mine.includes(profileFor(a.source).name);
+  return {
+    mine: firstPerOutlet(group.articles.filter(isMine)).slice(0, 2),
+    sides: SIDES.map(s => ({ id: s.id, label: s.label, articles: firstPerOutlet(group.articles.filter(a => sideOf(a.source) === s.id && !isMine(a))).slice(0, 2) })).filter(s => s.articles.length)
+  };
+}
+
+// Hechos que solo cubren medios de las mismas posiciones que los medios del lector: lo que "el otro lado" no contó.
+// Es la contracara de los puntos ciegos del lector, para que la herramienta no señale solo a un lado.
+export function theirGaps(groups, mine, minOutlets = 3) {
+  const mySides = new Set(mine.map(sideOf).filter(Boolean));
+  if (!mySides.size) return [];
+  return groups.filter(g => outletCount(g) >= minOutlets).filter(g => { const b = blindSpot(g.articles); return b && mySides.has(b.only); });
+}

@@ -1,4 +1,6 @@
 // Código común de las funciones de Groq y de almacenamiento. El guion bajo evita que Vercel lo publique como ruta.
+import { groqBudget } from './_guard.js';
+
 const BASE = 'https://api.groq.com/openai/v1';
 const PREFERRED = ['llama-3.3-70b', 'gpt-oss-120b', 'llama-4', 'qwen', 'gpt-oss', 'llama'];
 let cachedModel = '';
@@ -26,6 +28,7 @@ export async function pickModel(key) {
 }
 
 export async function askJson(model, key, system, user) {
+  await groqBudget();
   const reasoning = model.includes('gpt-oss') ? { reasoning_effort: 'low', include_reasoning: false } : {};
   const body = { model, temperature: 0.1, max_completion_tokens: 3500, ...reasoning, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
   let out;

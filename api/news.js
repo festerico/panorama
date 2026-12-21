@@ -1,4 +1,5 @@
 import Parser from 'rss-parser';
+import { allow } from './_guard.js';
 
 const parser = new Parser({
   timeout: 6000,
@@ -200,6 +201,7 @@ async function readDirectFeed(feed) {
 
 
 export default async function handler(req, res) {
+  if (req.query?.fresh && !(await allow(req, res, { name: 'news-fresh', perMinute: 4, perDay: 80 }))) return;
   res.setHeader('Cache-Control', 's-maxage=600, stale-while-revalidate=3600');
   if (req.method !== 'GET') return res.status(405).json({ error: 'Método no permitido' });
   try {

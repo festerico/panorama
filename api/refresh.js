@@ -1,5 +1,6 @@
 // Reúne las noticias, las agrupa con Groq y guarda el resultado. Lo dispara la app cuando lo guardado está viejo.
 import newsHandler from './news.js';
+import { allow } from './_guard.js';
 import { pickModel, askJson, GROUP_SYSTEM, groupUser, readGroups, connectedBatches, neutralizeTitles, mergeRecent, groupBriefs, redis, storageConfigured } from './_shared.js';
 
 const MIN_MS = 20 * 60 * 1000;
@@ -17,6 +18,7 @@ export default async function handler(req, res) {
   const t0 = Date.now(); // la función dispone de 60 s en total: noticias, memoria, agrupación y resúmenes
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido.' });
+  if (!(await allow(req, res, { name: 'refresh', perMinute: 3, perDay: 60 }))) return;
   const key = process.env.GROQ_API_KEY;
   if (!key || !storageConfigured()) return res.status(503).json({ error: 'Falta GROQ_API_KEY o el almacenamiento.' });
   try {

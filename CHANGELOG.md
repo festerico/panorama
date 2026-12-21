@@ -1,5 +1,12 @@
 # Historial
 
+## 4.22
+- Tu burbuja: cada hecho que ves desde un solo lado muestra, junto a tus medios, cómo lo titula cada otra posición (titulares reales, sin resumir; cada uno abre la lectura de esa nota). Los hechos que tus medios no cubrieron muestran cómo los titula cada posición.
+- Contracara: "Lo que cubren solo medios de tu lado" y que las otras posiciones no cubrieron, para que la herramienta no señale solo un lado.
+
+## 4.21
+- Protección de las funciones públicas (`api/_guard.js`): límite de pedidos por minuto y por día para cada visitante, tope diario global de consultas a Groq (`GROQ_DAILY_LIMIT`, 1500 por defecto) y rechazo de pedidos que no vienen de la propia página. Actualizar a mano (`?fresh`) también está limitado.
+
 ## 4.20
 - "Tu burbuja" pasa a ser una sección propia (en la barra superior y en la inferior del celular): de dónde viene lo que leés (composición de tus medios por posición), cuántos hechos importantes quedaron afuera hoy, lo que tus medios no cubrieron, lo que ves desde un solo lado y un acceso directo a leer a un medio de otra posición.
 - En el detalle de cada hecho, "Tus medios frente al resto": lo que tus medios no mencionan y lo que solo informan ellos, con la advertencia de que no prueba omisión.

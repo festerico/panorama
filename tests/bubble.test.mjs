@@ -46,13 +46,38 @@ test('con medios elegidos: dieta, balance de hoy y listas, con las cuentas corre
   assert.match(el.querySelector('[aria-label="Lo que ves desde un solo lado"]').textContent, /Los otros lados también tienen sus puntos ciegos/);
 });
 
-test('camino al otro lado: cada hecho de un solo lado ofrece leer a un medio de otra posición', async () => {
+test('contraste: cada hecho de un solo lado muestra cómo lo titula cada posición, con los titulares reales', async () => {
   const read = [];
   const el = await mount({ groups, mine: ['Infobae', 'TN'], onRead: a => read.push(a.source) });
-  const item = el.querySelector('.bubble-item');
-  assert.match(item.querySelector('.bubble-suggest').textContent, /Para ver otra posición:/);
-  await React.act(async () => item.querySelector('.bubble-read button').click());
-  assert.deepEqual(read, ['Página/12'], 'abre la nota de un medio del lado que el lector no ve');
+  const box = el.querySelector('[aria-label="Lo que ves desde un solo lado"] .bubble-contrast');
+  assert.match(box.textContent, /Así lo titula cada uno/);
+  assert.match(box.textContent, /Tus medios/);
+  assert.match(box.textContent, /Otra posición: Izquierda y centroizquierda/);
+  assert.match(box.textContent, /Hecho que ves desde un solo lado 1/, 'el titular de Página/12 tal cual');
+  assert.match(box.textContent, /sin resumir/);
+  await React.act(async () => [...box.querySelectorAll('button.linklike')].find(b => /solo lado 1/.test(b.textContent)).click());
+  assert.deepEqual(read, ['Página/12'], 'el titular abre la lectura de esa nota');
+});
+
+test('hechos que tus medios no cubrieron: muestran cómo los titula cada posición, sin columna de tus medios', async () => {
+  const el = await mount({ groups, mine: ['Infobae', 'TN'] });
+  const box = el.querySelector('[aria-label="Lo que tus medios no cubrieron"] .bubble-contrast');
+  assert.ok(box);
+  assert.doesNotMatch(box.textContent, /Tus medios/);
+  assert.match(box.textContent, /Izquierda y centroizquierda/);
+  assert.match(box.textContent, /Centro/);
+});
+
+test('contracara: muestra lo que solo cubren medios de tu lado y aclara que los puntos ciegos no son de un solo lado', async () => {
+  const own = [group('Hecho solo de tu lado', 'Infobae', 'La Nación', 'La Derecha Diario'), group('Hecho solo del otro lado', 'Página/12', 'El Destape', 'La Izquierda Diario')];
+  const el = await mount({ groups: own, mine: ['Infobae'] });
+  const sec = el.querySelector('[aria-label="Lo que cubre tu lado y el otro no"]');
+  assert.ok(sec);
+  assert.match(sec.textContent, /Hecho solo de tu lado/);
+  assert.doesNotMatch(sec.textContent, /Hecho solo del otro lado/);
+  assert.match(sec.textContent, /no son solo de un lado/);
+  const none = await mount({ groups: [group('Hecho equilibrado', 'Infobae', 'Página/12', 'La Nación')], mine: ['Infobae'] });
+  assert.ok(!none.querySelector('[aria-label="Lo que cubre tu lado y el otro no"]'));
 });
 
 test('borrar mis datos: pide confirmación, limpia el navegador y vacía la selección', async () => {

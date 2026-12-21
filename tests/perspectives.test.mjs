@@ -57,7 +57,7 @@ test('panorama: un lado sin medios no inventa contenido, y un solo lado no se co
   assert.equal(left.missing.length, 0);
 });
 
-import { outletCount, dietOf, bubbleReport, articlesFromSides, mineContrast } from '../src/perspectives.js';
+import { outletCount, dietOf, bubbleReport, articlesFromSides, mineContrast, contrastFor, theirGaps } from '../src/perspectives.js';
 
 const grp = (title, ...sources) => ({ title, articles: sources.map(source => ({ source })) });
 
@@ -100,4 +100,31 @@ test('contraste con tus medios: lo que no mencionan y lo que solo informan', () 
   assert.deepEqual(r.onlyMine.map(c => c.claim), ['solo tus medios']);
   assert.equal(mineContrast(list, claims, ['TN']).covered, false);
   assert.deepEqual(mineContrast(list, claims, ['Infobae', 'Página/12', 'La Nación']).onlyMine, [], 'si todos son tuyos no hay "los demás" con quién comparar');
+});
+
+test('contraste de titulares: los de tus medios y, por posición, los de otros medios, sin repetir medios', () => {
+  const g = { articles: [
+    { source: 'Infobae', title: 'titular infobae' }, { source: 'Infobae', title: 'otra nota de infobae' },
+    { source: 'Página/12', title: 'titular página' }, { source: 'El Destape', title: 'titular destape' }, { source: 'El Destape', title: 'repetida' },
+    { source: 'La Nación', title: 'titular nación' }, { source: 'RFI Español', title: 'sin posición' }
+  ] };
+  const c = contrastFor(g, ['Infobae']);
+  assert.deepEqual(c.mine.map(a => a.title), ['titular infobae'], 'un titular por medio');
+  assert.deepEqual(c.sides.map(s => s.id), ['left', 'right'], 'sin posición no entra y el centro está vacío');
+  assert.deepEqual(c.sides[0].articles.map(a => a.title), ['titular página', 'titular destape']);
+  assert.ok(!c.sides.flatMap(s => s.articles).some(a => a.source === 'Infobae'), 'tus medios no se repiten del otro lado');
+  assert.deepEqual(contrastFor(g, []).mine, [], 'sin medios elegidos no hay columna propia');
+});
+
+test('contracara: hechos que solo cubren medios de tu misma posición', () => {
+  const groups = [
+    grp('derecha y centro', 'Infobae', 'La Nación', 'TN'),
+    grp('solo el otro lado', 'Página/12', 'El Destape', 'RFI Español'),
+    grp('dos lados', 'Infobae', 'Página/12', 'La Nación'),
+    grp('poco cubierto', 'Infobae', 'La Nación')
+  ];
+  assert.deepEqual(theirGaps(groups, ['Infobae']), [], 'un hecho cubierto por derecha y centro no es el punto ciego de una sola posición');
+  const g2 = [grp('solo derecha', 'Infobae', 'La Nación', 'La Derecha Diario'), grp('solo izquierda', 'Página/12', 'El Destape', 'La Izquierda Diario')];
+  assert.deepEqual(theirGaps(g2, ['Infobae']).map(g => g.title), ['solo derecha']);
+  assert.deepEqual(theirGaps(g2, []), [], 'sin medios elegidos no se afirma nada');
 });

@@ -1,3 +1,4 @@
+import { allow } from './_guard.js';
 // PANORAMA free translation gateway.
 // No API keys, billing account, card, or paid-provider fallback is used.
 // Provider order: MyMemory (free public API) -> Apertium public APy (when pair exists).
@@ -131,6 +132,7 @@ async function apertiumTranslate(text, source) {
 }
 
 export default async function handler(req, res) {
+  if (!(await allow(req, res, { name: 'translate', perMinute: 30, perDay: 1500 }))) return;
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'GET') return res.status(200).json({
     status: 'ready', mode: 'public-free-apis', credentialsRequired: false, billingRequired: false,

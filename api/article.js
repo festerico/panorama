@@ -1,8 +1,10 @@
 // Texto de una nota para la lectura rápida. El contenido pertenece al medio; solo se muestra, no se guarda.
 import { fetchArticleText } from './_shared.js';
+import { allow } from './_guard.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Método no permitido.' });
+  if (!(await allow(req, res, { name: 'article', perMinute: 40, perDay: 1000 }))) return;
   const url = String(req.query?.url || '');
   let parsed;
   try { parsed = new URL(url); } catch { return res.status(400).json({ error: 'Dirección inválida.' }); }

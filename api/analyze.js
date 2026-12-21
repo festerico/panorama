@@ -1,9 +1,11 @@
 // Compara encuadres (y agrupa a pedido) con Groq. Requiere GROQ_API_KEY en Vercel.
+import { allow } from './_guard.js';
 import { fetchArticleText, groq, pickModel, askJson, clip, GROUP_SYSTEM, groupUser, readGroups, neutralizeTitles } from './_shared.js';
 
 const norm = v => String(v || '').toLowerCase().replace(/[“”"'‘’«»]/g, '').replace(/\s+/g, ' ').trim();
 
 export default async function handler(req, res) {
+  if (!(await allow(req, res, { name: 'analyze', perMinute: 20, perDay: 400 }))) return;
   if (req.method === 'GET') {
     // Diagnóstico: abrir /api/analyze en el navegador.
     const info = { claveConfigurada: Boolean(process.env.GROQ_API_KEY), modeloFijado: process.env.GROQ_MODEL || null };
