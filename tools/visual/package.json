@@ -1,0 +1,16 @@
+{
+  "name": "panorama-visual",
+  "private": true,
+  "type": "module",
+  "description": "Revisión visual de Panorama en varios tamaños de pantalla (no forma parte de la app)",
+  "scripts": {
+    "start": "node harness.mjs"
+  },
+  "dependencies": {
+    "@fontsource/dm-sans": "^5.0.0",
+    "@fontsource/playfair-display": "^5.0.0",
+    "@sparticuz/chromium": "^131.0.0",
+    "puppeteer-core": "^23.0.0",
+    "sharp": "^0.33.0"
+  }
+}

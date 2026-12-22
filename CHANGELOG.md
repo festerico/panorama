@@ -1,5 +1,12 @@
 # Historial
 
+## 4.23
+- Responsive revisado con un navegador real en siete tamaños (celular de 320, 360 y 412 px; tablet de 8 pulgadas en vertical y en horizontal; tablet de 10 pulgadas; escritorio). Tres tamaños claros: celular (hasta 600 px), tablet en vertical (601 a 900 px) y escritorio o tablet en horizontal.
+- Corregido: la barra de temas de "Todas las notas" ensanchaba la página hasta 1.100 px en el celular; las tarjetas de "Medios" y las etiquetas de orientación desbordaban; la barra superior se partía en dos renglones en la tablet; "Leer las notas" quedaba aplastada en la tablet; el contenido tenía un margen lateral doble en el celular.
+- La tablet en vertical usa el diseño compacto con barra inferior (con el mapa) y dos columnas. El buscador, el aviso de traducción y los avisos del titular principal se ajustaron.
+- "Los feeds no trajeron notas de este tema" ya no aparece cuando los hechos del tema están más arriba en la portada.
+- Nueva herramienta `tools/visual/` para repetir esta revisión (se instala aparte; ver su README).
+
 ## 4.22
 - Tu burbuja: cada hecho que ves desde un solo lado muestra, junto a tus medios, cómo lo titula cada otra posición (titulares reales, sin resumir; cada uno abre la lectura de esa nota). Los hechos que tus medios no cubrieron muestran cómo los titula cada posición.
 - Contracara: "Lo que cubren solo medios de tu lado" y que las otras posiciones no cubrieron, para que la herramienta no señale solo un lado.

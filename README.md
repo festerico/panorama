@@ -33,3 +33,6 @@ El lector marca los medios que lee (`src/mine.js`, solo en su navegador). `src/p
 
 ## Íconos de los medios
 Cada ficha en `src/mediaProfiles.js` tiene un campo `site`. `/api/logo?domain=...` descarga el ícono del sitio y lo entrega desde la propia app. Para usar un logo completo, guardalo en `public/logos/<identificador>.svg` y agregá el identificador en `src/logos.js` (ver `public/logos/LEEME.txt`). Los logos son marcas de cada medio: conviene tener permiso si la app deja de ser de uso personal.
+
+## Revisión visual
+`tools/visual/` abre la app compilada en un navegador real en siete tamaños de pantalla y avisa si algo se desborda o queda fuera de pantalla. Ver `tools/visual/README.md`.

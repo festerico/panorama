@@ -317,7 +317,7 @@ export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, on
   const block = (k, extra) => <KeywordBlock key={k.label} label={k.label} terms={k.terms} articles={articles} groups={groups} fitTab={fitTab} fitGroup={fitGroup} card={card} {...extra} />;
   return <section className="cross-view">
     <form className="cross-search" role="search" onSubmit={runSearch}>
-      <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar un tema o palabra: inteligencia artificial, aranceles, Milei…" aria-label="Buscar un tema o palabra" />
+      <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar un tema o palabra…" aria-label="Buscar un tema o palabra" />
       <button type="submit">Buscar</button>
     </form>
     {onGoBubble && !mine.length && !onboardDismissed && <aside className="cross-onboard" aria-label="Elegir tus medios"><div><b>¿Qué medios leés?</b> Contanos y te mostramos lo que ellos no cubrieron o cubren desde un solo lado. Se guarda solo en tu navegador.</div><div className="cross-onboard-actions"><button type="button" onClick={onGoBubble}>Elegir mis medios</button><button type="button" className="quiet" onClick={dismissOnboard}>Ahora no</button></div></aside>}
@@ -342,9 +342,10 @@ export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, on
         const used = new Set(shown.flatMap(g => g.articles.map(a => a.link || a.title)));
         const loose = list.length ? [] : articles.filter(a => !used.has(a.link || a.title) && topicsOf(a).includes(id) && fitTab(a))
           .sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0)).slice(0, 4);
+        const above = [lead, ...outside].some(g => g && (favs.includes(g.topic) ? g.topic : groupTopic(g, favs)) === id);
         return <section key={id}><h3 className="cross-section">{label}</h3>{list.length ? <div className="cross-list">{list.map(card)}</div> : loose.length ? <><p><small>Sin comparación por ahora. Notas recientes de un solo medio:</small></p>
           <div className="cross-list">{loose.map(a => <LooseNote key={a.link || a.title} a={a} />)}</div></>
-          : <p><small>Los feeds no trajeron notas de este tema.</small></p>}</section>;
+          : <p><small>{above ? 'Los hechos de este tema ya aparecen más arriba.' : 'Los feeds no trajeron notas de este tema.'}</small></p>}</section>;
       })}
     </>}
   </section>;

@@ -107,8 +107,8 @@
 .article-translation p{font-size:10px;line-height:1.6;color:#687688;margin:0 0 12px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .translation-compact{margin-top:12px}
 .translation-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:20px}
-.translation-state{font-size:8px;letter-spacing:.04em;color:#7e8996}
-.translation-state.loading{color:#987143}.translation-state.ready{color:#527b62}.translation-state.unavailable{color:#9a6d50}
+.translation-state{font-size:11px;letter-spacing:.02em;color:var(--muted)}
+.translation-state.loading{color:#987143}.translation-state.ready{color:#527b62}.translation-state.unavailable{color:var(--muted)}
 .translation-toolbar button{border:1px solid #dce1e5;background:#fff;color:#47576a;padding:4px 7px;font:inherit;font-size:8px;font-weight:700;cursor:pointer}
 
 /* Perspectivas */
@@ -291,7 +291,7 @@
 .update-btn.bar:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:70;background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:2px;font-size:13px;box-shadow:0 6px 24px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s}
 .toast:not(:empty){opacity:1}
-@media (max-width:760px){
+@media (max-width:900px){
 .app-shell{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 .app-shell .nav-row .main-nav{padding-left:calc(8px + env(safe-area-inset-left,0px))}
 }
@@ -302,7 +302,7 @@
 .reader-top-actions{display:flex;align-items:center;gap:14px}.reader-top-actions a{color:var(--ink);font-size:11px;text-transform:uppercase;letter-spacing:.1em}
 .reader-meta{display:flex;flex-wrap:wrap;gap:4px 0;margin:14px 0 4px;font-size:12px;color:var(--muted)}
 .reader-meta strong{color:var(--ink);letter-spacing:.04em}
-.reader-meta span+span:before,.reader-meta strong+span:before{content:"·";margin:0 8px}
+.reader-meta>span+span:before{content:"·";margin:0 8px}
 .app-shell .article-reader .article-translation h2{font-size:clamp(26px,4.2vw,38px);line-height:1.15;margin:8px 0 14px}
 .article-reader .article-translation p{font-family:var(--serif);font-size:18px;line-height:1.6;color:var(--ink);margin:0 0 16px}
 .reader-text{border-top:1px solid var(--rule);padding-top:18px}
@@ -320,7 +320,7 @@
 
 /* ===== Celular: pensado para leer y comparar con una mano ===== */
 .mobile-top,.bottom-nav{display:none}
-@media (max-width:760px){
+@media (max-width:900px){
 .mobile-top{position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--paper);border-bottom:1px solid var(--ink);padding:calc(8px + env(safe-area-inset-top,0px)) calc(14px + env(safe-area-inset-right,0px)) 8px calc(14px + env(safe-area-inset-left,0px))}
 .mobile-brand{display:flex;align-items:center;gap:1px;color:var(--ink);text-decoration:none;font-family:var(--serif);font-size:25px;font-weight:600;line-height:1}
 .mobile-brand .mark{display:inline-block;padding:.02em .14em .06em;margin-right:.05em;font-weight:900;background:var(--gold);color:var(--ink);border-radius:.12em}
@@ -363,6 +363,7 @@
 .cross-sum{font-size:14px;color:var(--ink);margin:4px 0 8px}
 .cross-read{padding:2px 12px 6px}.cross-read li{padding:12px 0}
 .cross-read-actions{width:100%;padding-left:22px;flex-direction:row}
+.cross-read li{flex-wrap:wrap}
 .cross-read-actions button,.cross-read-actions a{min-height:44px;display:inline-flex;align-items:center}
 .cross-claims summary{padding:6px 0;line-height:1.4}
 .cross-card{padding:14px}
@@ -391,7 +392,7 @@
 .app-shell .directory-toolbar{flex-direction:column;align-items:stretch}
 .app-shell footer{margin-top:24px;padding:16px 14px}
 }
-@media (min-width:761px){.filter-details summary{display:none}.filter-details{border:0;background:none}}
+@media (min-width:901px){.filter-details summary{display:none}.filter-details{border:0;background:none}}
 
 /* Las ventanas de lectura van por encima de todas las barras fijas (navegación, encabezado y barra inferior) */
 .modal-backdrop{z-index:100}
@@ -425,7 +426,7 @@
 
 .cross-lead .cross-media{justify-content:center}
 .cross-media .cm{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
-@media (max-width:760px){.cross-lead .cross-media{justify-content:flex-start}}
+@media (max-width:900px){.cross-lead .cross-media{justify-content:flex-start}}
 
 /* Panorama por posición, puntos ciegos y burbuja */
 .cross-sides{margin:0 0 28px;border-top:2px solid var(--ink);padding-top:6px}
@@ -470,7 +471,7 @@
 .cross-mine-contrast{border:1px solid var(--ink);border-left:4px solid var(--accent);background:#fff;padding:2px 16px 8px;margin:0 0 24px}
 .cross-mine-contrast h3{margin:12px 0 6px}.cross-mine-contrast .lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--accent);margin:10px 0 4px}
 .cross-mine-contrast ul{margin:0;padding-left:18px;font-size:14px;line-height:1.45}.cross-mine-contrast p{font-size:14px;margin:6px 0}
-@media (max-width:760px){.bubble{padding:12px 14px 24px}.bubble-stats{grid-template-columns:1fr}.bubble-stats>div{border-right:0;border-bottom:1px solid var(--rule)}.bubble-stats>div:last-child{border-bottom:0}}
+@media (max-width:900px){.bubble{padding:12px 14px 24px}.bubble-stats{grid-template-columns:1fr}.bubble-stats>div{border-right:0;border-bottom:1px solid var(--rule)}.bubble-stats>div:last-child{border-bottom:0}}
 
 /* Contraste de titulares */
 .bubble-contrast{border-left:3px solid var(--gold);background:#fff;padding:2px 14px 8px;margin:0 0 14px}
@@ -481,3 +482,53 @@
 .bubble-contrast .lang{color:var(--muted);font-size:11px}
 .linklike{display:block;border:0;background:none;padding:2px 0 0;text-align:left;color:var(--ink);font:inherit;font-family:var(--serif);font-size:15px;line-height:1.35;cursor:pointer}
 .linklike:hover{color:var(--accent);text-decoration:underline}
+
+/* ===== Capa responsive consolidada: celular, tablet en vertical, tablet en horizontal y escritorio ===== */
+/* Nada se achica por debajo de su contenido sin permiso: un hijo ancho no puede arrastrar a toda la página */
+.app-shell main,.toolbar,.toolbar-filters,.feed-section,.directory-section,.source-grid,.cross-view,.bubble{min-width:0}
+.toolbar .tabs{min-width:0;max-width:100%}
+.source-profile-head{flex-wrap:wrap;gap:6px}
+.source-profile .bias{white-space:normal}
+
+@media (max-width:900px){
+.app-shell main{padding-left:0;padding-right:0}
+.cross-list,.article-feed,.source-grid,.news-grid{grid-template-columns:minmax(0,1fr)}
+.app-shell .toolbar,.app-shell .feed-section,.app-shell .directory-section,.app-shell .cross-view{padding-left:14px;padding-right:14px}
+}
+/* Tablet en vertical (8 a 10 pulgadas): dos columnas y más aire */
+@media (min-width:601px) and (max-width:900px){
+.app-shell .cross-view,.app-shell .toolbar,.app-shell .feed-section,.app-shell .directory-section,.bubble{padding-left:28px;padding-right:28px}
+.cross-list,.article-feed,.app-shell .source-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cross-list{column-gap:28px}
+.app-shell .cross-tabs{margin-left:-28px;margin-right:-28px;padding-left:28px;padding-right:28px}
+.app-shell .toolbar .tabs{margin-left:-28px;margin-right:-28px;padding-left:28px;padding-right:28px}
+.cross-lead .cross-story>button{font-size:34px}
+.bubble-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bubble-stats>div{border-right:1px solid var(--rule);border-bottom:0}.bubble-stats>div:last-child{border-right:0}
+.cross-search input{font-size:16px}
+}
+/* Celular chico */
+@media (max-width:400px){
+.bottom-nav button{font-size:10px;letter-spacing:.03em}
+.mobile-brand{font-size:22px}
+.update-btn.top{padding:6px 10px;gap:6px}
+.update-btn.top strong{font-size:10px;letter-spacing:.1em}
+}
+/* Escritorio angosto y tablet en horizontal: la barra superior no se parte */
+@media (min-width:901px) and (max-width:1100px){
+.app-shell .nav-row{flex-wrap:nowrap}
+.app-shell .nav-row .main-nav{overflow-x:auto;scrollbar-width:none}
+.app-shell .main-nav button{padding:12px 10px;letter-spacing:.08em;font-size:11px;white-space:nowrap}
+.update-btn.bar small{display:none}
+.update-btn.bar{padding-right:14px;height:40px}
+}
+
+/* Retoques tras revisar con un navegador real */
+.cross-lead .cross-blind,.cross-lead .cross-bubble{border-left:0;padding-left:0;text-align:center}
+.directory-card .source-profile{border:0;box-shadow:none;padding:0;background:none}
+@media (max-width:900px){.cross-lead .cross-blind,.cross-lead .cross-bubble{text-align:left}}
+
+@media (max-width:900px){
+.article-card-source{flex-wrap:wrap;gap:6px 10px;min-width:0}
+.article-card-source .bias{white-space:normal;max-width:100%}
+}

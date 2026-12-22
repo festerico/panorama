@@ -137,7 +137,7 @@ test('lectura rápida: si la nota no se puede leer, lo dice y ofrece el original
 });
 
 test('celular: encabezado compacto, barra inferior sin mapa, botón de actualizar visible y filtros plegados', async () => {
-  dom.window.matchMedia = q => ({ matches: /max-width: 760px/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+  dom.window.matchMedia = q => ({ matches: /max-width: (900|600)px/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
   const note = art('Clarín', 'Nota para el celular', 'Argentina');
   globalThis.fetch = async url => {
     url = String(url);
@@ -271,4 +271,23 @@ test('tu burbuja: "Ahora no" descarta la invitación y no vuelve a aparecer', as
   await React.act(async () => [...el.querySelectorAll('.cross-onboard button')].find(b => /Ahora no/.test(b.textContent)).click());
   assert.ok(!el.querySelector('.cross-onboard'));
   assert.equal(localStorage.getItem('panorama:burbuja-aviso'), '1');
+});
+
+test('tablet en vertical: diseño compacto con barra inferior que sí incluye el mapa', async () => {
+  dom.window.matchMedia = q => ({ matches: /max-width: 900px/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+  globalThis.fetch = async url => ({ ok: true, json: async () => (String(url).includes('/api/news') ? { articles: [art('Clarín', 'Nota', 'Argentina')], articlesCount: 1, fetchedAt: new Date().toISOString() } : String(url).includes('/api/state') ? { unavailable: true } : { groups: [] }) });
+  localStorage.clear();
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const view = createRoot(el); roots.push(view);
+  try {
+    await React.act(async () => view.render(React.createElement(App)));
+    await tick(); await tick();
+    assert.ok(el.querySelector('.mobile-top'), 'encabezado compacto también en la tablet');
+    assert.ok(!el.querySelector('.nav-row'), 'la barra superior de escritorio se parte en 800 px: no se usa');
+    const labels = [...el.querySelectorAll('.bottom-nav button')].map(b => b.textContent.trim());
+    assert.deepEqual(labels, ['Portada', 'Notas', 'Mapa', 'Burbuja', 'Medios']);
+    await React.act(async () => [...el.querySelectorAll('.bottom-nav button')].find(b => /Mapa/.test(b.textContent)).click());
+    await tick();
+    assert.ok(el.querySelector('[class*="geo-"]'), 'en la tablet el mapa se muestra');
+  } finally { delete dom.window.matchMedia; }
 });
