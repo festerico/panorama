@@ -38,8 +38,9 @@ test('con medios elegidos: dieta, balance de hoy y listas, con las cuentas corre
   assert.match(diet, /Ninguno se ubica en la izquierda o el centroizquierda/);
   assert.match(diet, /describe a tus medios, no a vos/);
   const stats = [...el.querySelectorAll('.bubble-stats strong')].map(n => n.textContent);
-  assert.deepEqual(stats, ['1', '1', '1'], 'uno ausente, uno de un solo lado, uno equilibrado; el poco cubierto no cuenta');
-  assert.match(el.textContent, /De 3 hechos cubiertos por al menos tres medios/);
+  assert.deepEqual(stats, ['2', '1', '1'], 'dos ausentes (uno de solo dos medios), uno de un solo lado y uno equilibrado');
+  assert.match(el.textContent, /De 4 hechos cubiertos por al menos dos medios/);
+  assert.match(el.textContent, /Los de solo dos medios son de cobertura limitada/);
   assert.match(el.querySelector('[aria-label="Lo que tus medios no cubrieron"]').textContent, /Hecho que tus medios no cubrieron/);
   assert.match(el.querySelector('[aria-label="Lo que tus medios no cubrieron"]').textContent, /no prueba que lo hayan ocultado/);
   assert.match(el.querySelector('[aria-label="Lo que ves desde un solo lado"]').textContent, /Hecho que ves desde un solo lado/);
@@ -92,4 +93,45 @@ test('borrar mis datos: pide confirmación, limpia el navegador y vacía la sele
   assert.equal(localStorage.getItem('pan4:frame:x'), null);
   assert.equal(localStorage.getItem('ajeno'), 'se conserva', 'no toca datos que no son de la app');
   assert.deepEqual(cleared, [[]]);
+});
+
+test('cobertura limitada: un hecho de dos medios entra en la burbuja y la tarjeta lo marca', async () => {
+  const el = await mount({ groups, mine: ['Infobae', 'TN'] });
+  const limited = [...el.querySelectorAll('.cross-story')].find(a => /Hecho poco cubierto/.test(a.textContent));
+  assert.ok(limited, 'aparece en "no cubrieron"');
+  assert.match(limited.querySelector('.cross-limited').textContent, /Cobertura limitada: 2 medios/);
+});
+
+test('lo ya equilibrado también se lista, para que la sección no quede vacía', async () => {
+  const el = await mount({ groups, mine: ['Infobae', 'TN'] });
+  const sec = el.querySelector('[aria-label="Lo que ya ves desde más de una posición"]');
+  assert.ok(sec);
+  assert.match(sec.textContent, /Hecho que ves desde dos posiciones/);
+});
+
+test('siempre hay algo para leer: notas recientes de otras posiciones, sin depender de la agrupación', async () => {
+  const read = [];
+  const arts = [
+    { source: 'Página/12', title: 'Nota de izquierda 1', link: 'l1', pubDate: at(1), language: 'es' },
+    { source: 'El Destape', title: 'Nota de izquierda 2', link: 'l2', pubDate: at(2), language: 'es' },
+    { source: 'La Nación', title: 'Nota de derecha', link: 'r1', pubDate: at(3), language: 'es' },
+    { source: 'Infobae', title: 'Nota de un medio tuyo', link: 'm1', pubDate: at(1), language: 'es' },
+    { source: 'Wired', title: 'Nota de izquierda en inglés', link: 'l3', pubDate: at(4), language: 'en' }
+  ];
+  const el = await mount({ groups: [], articles: arts, mine: ['Infobae', 'TN'], status: 'Buscando coincidencias entre medios…', onRead: a => read.push(a.link) });
+  assert.match(el.querySelector('.bubble-why').textContent, /La portada todavía no agrupó hechos \(Buscando coincidencias/, 'explica por qué no hay hechos');
+  const sec = el.querySelector('[aria-label="Qué destacan hoy otras posiciones"]');
+  assert.ok(sec, 'la sección de otras posiciones aparece aunque no haya grupos');
+  assert.match(sec.textContent, /Izquierda y centroizquierda/);
+  assert.doesNotMatch(sec.textContent, /Derecha y centroderecha/, 'Infobae ya cubre la derecha');
+  assert.doesNotMatch(sec.textContent, /Nota de derecha/);
+  assert.doesNotMatch(sec.textContent, /Nota de un medio tuyo/, 'no repite los medios que ya leés');
+  assert.doesNotMatch(sec.textContent, /\bCentro\b/, 'Infobae y TN ya cubren la derecha y el centro: no se repiten esas posiciones');
+  await React.act(async () => [...sec.querySelectorAll('button.linklike')].find(b => /izquierda 1/.test(b.textContent)).click());
+  assert.deepEqual(read, ['l1'], 'el titular abre la lectura');
+});
+
+test('si tus medios ya cubren las tres posiciones no se muestra la sección de otras posiciones', async () => {
+  const el = await mount({ groups: [], articles: [{ source: 'Página/12', title: 'x', link: 'a', pubDate: at(1) }], mine: ['Página/12', 'Clarín', 'La Nación'] });
+  assert.ok(!el.querySelector('[aria-label="Qué destacan hoy otras posiciones"]'));
 });

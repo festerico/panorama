@@ -16,6 +16,6 @@ npm install              # una sola vez; es independiente de la app
 npm start
 ```
 En Windows o Mac, indicá tu navegador: `CHROME_PATH="C:\Program Files\Google\Chrome\Application\chrome.exe" npm start`.
-Variables opcionales: `VIEWPORTS` (lista JSON de tamaños), `SCENES` (por ejemplo `portada,detalle`), `MINE=0` (sin medios elegidos).
+Variables opcionales: `VIEWPORTS` (lista JSON de tamaños), `SCENES` (por ejemplo `portada,detalle`), `MINE=0` (sin medios elegidos), `NOGROUPS=1` (sin hechos agrupados).
 
 Los datos son inventados y las tipografías se sirven desde este mismo paquete, así que no necesita internet. No reemplaza probar en un teléfono real: mide desbordes, no gusto.

@@ -247,10 +247,10 @@ export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, on
   };
   const saveSearch = () => { if (search && !keywords.some(k => k.label === search.label)) persistKeywords([...keywords, search]); };
   const [groups, setGroups] = useState(null);
-  useEffect(() => { onGroups?.(groups || []); }, [groups]);
   const [onboardDismissed, setOnboardDismissed] = useState(() => { try { return localStorage.getItem('panorama:burbuja-aviso') === '1'; } catch { return false; } });
   const dismissOnboard = () => { setOnboardDismissed(true); try { localStorage.setItem('panorama:burbuja-aviso', '1'); } catch {} };
   const [status, setStatus] = useState('Buscando coincidencias entre medios…');
+  useEffect(() => { onGroups?.(groups || [], status); }, [groups, status]); // la sección Tu burbuja necesita los hechos y saber por qué faltan
 
   // La agrupación se arma una vez por sesión y tema: el refresco de noticias en segundo plano no la reinicia.
   const articlesRef = useRef(articles);

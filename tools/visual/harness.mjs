@@ -85,7 +85,7 @@ for (const vp of VIEWPORTS) {
     }
     if (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost') return req.abort();
     if (u.pathname === '/api/news') return json({ articles, articlesCount: articles.length, fetchedAt: new Date().toISOString(), feedStatus: [{ feed: 'Clarín', status: 'active', articles: 20 }, { feed: 'El Destape', status: 'error', articles: 0 }] });
-    if (u.pathname === '/api/state') return json({ at: Date.now(), groups });
+    if (u.pathname === '/api/state') return json({ at: Date.now(), groups: process.env.NOGROUPS ? [] : groups }); // NOGROUPS=1 simula que la agrupación no encontró hechos
     if (u.pathname === '/api/refresh') return json({ ok: true });
     if (u.pathname === '/api/article') return json({ ok: true, paragraphs: para(7) });
     if (u.pathname === '/api/analyze') { const b = JSON.parse(req.postData() || '{}'); return json(b.mode === 'frame' ? { claims, texts } : b.mode === 'expand' ? { terms: [b.term] } : { groups: [] }); }

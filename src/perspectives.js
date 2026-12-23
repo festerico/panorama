@@ -115,3 +115,16 @@ export function theirGaps(groups, mine, minOutlets = 3) {
   if (!mySides.size) return [];
   return groups.filter(g => outletCount(g) >= minOutlets).filter(g => { const b = blindSpot(g.articles); return b && mySides.has(b.only); });
 }
+
+// Notas recientes de medios de las posiciones que los medios del lector no incluyen. No depende de que la app haya agrupado
+// ningún hecho: es la forma de que la sección tenga siempre algo para leer.
+export function otherSidesFeed(articles, mine = [], perSide = 4) {
+  const mySides = new Set(mine.map(sideOf).filter(Boolean));
+  const mineNames = new Set(mine);
+  const recent = [...articles].sort((a, b) => (Date.parse(b.pubDate) || 0) - (Date.parse(a.pubDate) || 0));
+  return SIDES.filter(s => !mySides.has(s.id)).map(s => {
+    const seen = new Set();
+    const items = recent.filter(a => { const n = profileFor(a.source).name; return sideOf(a.source) === s.id && !mineNames.has(n) && !seen.has(n) && seen.add(n); }).slice(0, perSide);
+    return { id: s.id, label: s.label, articles: items };
+  }).filter(s => s.articles.length);
+}

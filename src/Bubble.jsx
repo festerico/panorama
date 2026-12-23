@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { GroupCard } from './CrossView.jsx';
 import { MineSelector } from './MineSelector.jsx';
 import { OutletTag, spectrumColor } from './MediaMark.jsx';
-import { SIDES, dietOf, bubbleReport, contrastFor, theirGaps, sidePhrase } from './perspectives.js';
+import { SIDES, dietOf, bubbleReport, contrastFor, theirGaps, sidePhrase, otherSidesFeed } from './perspectives.js';
+import { timeAgo } from './time.js';
 import { groupScore } from './ranking.js';
 
 const byScore = list => [...list].sort((a, b) => groupScore(b) - groupScore(a));
@@ -29,11 +30,15 @@ function HeadlineContrast({ group, mine, onRead, showMine }) {
 
 // Sección propia: de dónde viene lo que el lector lee, qué quedó afuera hoy y cómo leer el otro lado.
 // Usa solo los medios que el lector marca y los guarda en su navegador.
-export function BubbleView({ groups = [], mine, onMineChange, onOpen, onRead }) {
+// Un hecho cubierto por dos medios ya permite comparar, aunque sea de forma limitada (la tarjeta lo marca).
+const MIN_OUTLETS = 2;
+
+export function BubbleView({ groups = [], articles = [], status = '', mine, onMineChange, onOpen, onRead }) {
   const [confirming, setConfirming] = useState(false);
   const diet = dietOf(mine);
-  const report = bubbleReport(groups, mine);
-  const gaps = theirGaps(groups, mine);
+  const report = bubbleReport(groups, mine, MIN_OUTLETS);
+  const gaps = theirGaps(groups, mine, MIN_OUTLETS);
+  const feed = otherSidesFeed(articles, mine);
   const parts = [['left', 'de izquierda o centroizquierda'], ['center', 'de centro'], ['right', 'de derecha o centroderecha'], ['other', 'sin clasificar']].filter(([k]) => diet.counts[k]);
   const clearAll = () => {
     try { Object.keys(localStorage).filter(k => k.startsWith('panorama:') || k.startsWith('pan3:') || k.startsWith('pan4:')).forEach(k => localStorage.removeItem(k)); } catch { /* sin almacenamiento */ }
@@ -59,13 +64,13 @@ export function BubbleView({ groups = [], mine, onMineChange, onOpen, onRead }) 
 
       <section className="bubble-block" aria-label="El balance de hoy">
         <h3>Lo que quedó afuera hoy</h3>
-        {report.total === 0 ? <p>Todavía no hay hechos cubiertos por al menos tres medios en las últimas 72 horas. Probá actualizar.</p> : <>
+        {report.total === 0 ? <p className="bubble-why">{groups.length === 0 ? `La portada todavía no agrupó hechos${status ? ` (${status})` : ''}. Puede estar cargando; si no se resuelve, revisá la conexión con Groq y el almacenamiento. Mientras tanto, abajo tenés lo más reciente de otras posiciones.` : 'Ningún hecho agrupado tiene al menos dos medios.'}</p> : <>
           <div className="bubble-stats">
             <div><strong>{report.absent.length}</strong><span>no los cubrió ninguno de tus medios</span></div>
             <div><strong>{report.oneSide.length}</strong><span>los ves desde un solo lado</span></div>
             <div><strong>{report.balanced.length}</strong><span>los ves desde más de una posición</span></div>
           </div>
-          <p>De {plural(report.total, 'hecho cubierto', 'hechos cubiertos')} por al menos tres medios en las últimas 72 horas.</p>
+          <p>De {plural(report.total, 'hecho cubierto', 'hechos cubiertos')} por al menos dos medios en las últimas 72 horas. Los de solo dos medios son de cobertura limitada.</p>
         </>}
       </section>
 
@@ -84,6 +89,12 @@ export function BubbleView({ groups = [], mine, onMineChange, onOpen, onRead }) 
         </div>)}</div>
       </section>}
 
+      {report.balanced.length > 0 && <section className="bubble-block" aria-label="Lo que ya ves desde más de una posición">
+        <h3>Lo que ya ves desde más de una posición</h3>
+        <p className="bubble-note">Estos hechos ya te llegan por medios de más de una posición, o no tienen otra posición con quién compararlos.</p>
+        <div className="cross-list">{byScore(report.balanced).slice(0, 4).map(g => <GroupCard key={g.title} g={g} mine={mine} onOpen={onOpen} />)}</div>
+      </section>}
+
       {gaps.length > 0 && <section className="bubble-block" aria-label="Lo que cubre tu lado y el otro no">
         <h3>Lo que cubren solo medios de tu lado</h3>
         <p className="bubble-note">La contracara: hechos que solo contaron medios de las mismas posiciones que los tuyos y que las otras posiciones no cubrieron en las notas analizadas. Los puntos ciegos no son solo de un lado.</p>
@@ -92,6 +103,18 @@ export function BubbleView({ groups = [], mine, onMineChange, onOpen, onRead }) 
 
       <MineSelector mine={mine} onChange={onMineChange} startOpen={false} />
     </>}
+
+    {mine.length > 0 && feed.length > 0 && <section className="bubble-block" aria-label="Qué destacan hoy otras posiciones">
+      <h3>Qué destacan hoy medios de otras posiciones</h3>
+      <p className="bubble-note">Notas recientes de medios de posiciones que tus medios no incluyen. No dependen de que la app haya agrupado el hecho: es lo último que publicaron.</p>
+      <div className="bubble-feed">{feed.map(s => <div key={s.id}>
+        <h4>{s.label}</h4>
+        <ul>{s.articles.map(a => <li key={a.link || a.title}>
+          <OutletTag name={a.source} strong size={18} />{a.pubDate && <small className="lang"> {timeAgo(a.pubDate)}</small>}
+          <button type="button" className="linklike" onClick={() => onRead?.(a)}>{a.title}</button>
+        </li>)}</ul>
+      </div>)}</div>
+    </section>}
 
     <footer className="bubble-privacy">
       <p><small>Todo esto se calcula y se guarda en tu navegador. No se envía a ningún servidor.</small></p>

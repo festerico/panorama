@@ -1,5 +1,10 @@
 # Historial
 
+## 4.24
+- Tu burbuja ya no queda vacía: los hechos de dos medios entran (marcados como cobertura limitada); se listan también los que ya ves desde más de una posición; y una sección nueva muestra las notas más recientes de medios de las posiciones que tus medios no incluyen, sin depender de la agrupación.
+- Cuando no hay hechos agrupados, la sección explica por qué (estado de la portada) en lugar de quedar en blanco.
+- `tools/visual` admite `NOGROUPS=1` para simular una agrupación vacía.
+
 ## 4.23
 - Responsive revisado con un navegador real en siete tamaños (celular de 320, 360 y 412 px; tablet de 8 pulgadas en vertical y en horizontal; tablet de 10 pulgadas; escritorio). Tres tamaños claros: celular (hasta 600 px), tablet en vertical (601 a 900 px) y escritorio o tablet en horizontal.
 - Corregido: la barra de temas de "Todas las notas" ensanchaba la página hasta 1.100 px en el celular; las tarjetas de "Medios" y las etiquetas de orientación desbordaban; la barra superior se partía en dos renglones en la tablet; "Leer las notas" quedaba aplastada en la tablet; el contenido tenía un margen lateral doble en el celular.

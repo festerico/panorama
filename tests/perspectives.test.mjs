@@ -57,7 +57,7 @@ test('panorama: un lado sin medios no inventa contenido, y un solo lado no se co
   assert.equal(left.missing.length, 0);
 });
 
-import { outletCount, dietOf, bubbleReport, articlesFromSides, mineContrast, contrastFor, theirGaps } from '../src/perspectives.js';
+import { outletCount, dietOf, bubbleReport, articlesFromSides, mineContrast, contrastFor, theirGaps, otherSidesFeed } from '../src/perspectives.js';
 
 const grp = (title, ...sources) => ({ title, articles: sources.map(source => ({ source })) });
 
@@ -127,4 +127,16 @@ test('contracara: hechos que solo cubren medios de tu misma posición', () => {
   const g2 = [grp('solo derecha', 'Infobae', 'La Nación', 'La Derecha Diario'), grp('solo izquierda', 'Página/12', 'El Destape', 'La Izquierda Diario')];
   assert.deepEqual(theirGaps(g2, ['Infobae']).map(g => g.title), ['solo derecha']);
   assert.deepEqual(theirGaps(g2, []), [], 'sin medios elegidos no se afirma nada');
+});
+
+test('otras posiciones: notas recientes de las posiciones que tus medios no incluyen, un titular por medio', () => {
+  const n = (source, title, h) => ({ source, title, pubDate: new Date(Date.now() - h * 36e5).toISOString() });
+  const arts = [n('Página/12', 'a1', 1), n('Página/12', 'a2', 2), n('El Destape', 'b', 3), n('La Nación', 'c', 1), n('Clarín', 'd', 1), n('RFI Español', 'e', 1), n('Infobae', 'f', 1)];
+  const feed = otherSidesFeed(arts, ['Infobae']);
+  assert.deepEqual(feed.map(s => s.id), ['left', 'center'], 'Infobae es de derecha: faltan izquierda y centro');
+  assert.deepEqual(feed[0].articles.map(a => a.title), ['a1', 'b'], 'más reciente primero y un titular por medio');
+  assert.deepEqual(feed[1].articles.map(a => a.title), ['d']);
+  assert.deepEqual(otherSidesFeed(arts, ['Página/12', 'Clarín', 'La Nación']), [], 'si ya cubrís las tres posiciones no hay nada que sumar');
+  assert.deepEqual(otherSidesFeed(arts, ['RFI Español']).map(s => s.id), ['left', 'center', 'right'], 'un medio sin clasificar no cuenta como posición');
+  assert.ok(!otherSidesFeed(arts, ['Página/12']).flatMap(s => s.articles).some(a => a.source === 'Página/12'));
 });
