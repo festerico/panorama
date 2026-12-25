@@ -19,7 +19,7 @@ async function analyze(mode, items) {
   const key = `pan4:${mode}:${items.map(a => a.link || a.title).join('|')}`;
   try { const saved = JSON.parse(localStorage.getItem(key)); if (saved && Date.now() - saved.at < 864e5 && validShape(mode, saved.data)) return saved.data; } catch {}
   const r = await fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode, items: items.map(({ title, summary, link }) => ({ title, summary, link })) }) });
+    body: JSON.stringify({ mode, items: items.map(({ title, summary, link, pubDate }) => ({ title, summary, link, pubDate })) }) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || 'No se pudo analizar.');
   if (!validShape(mode, data)) throw new Error('La respuesta del servidor llegó incompleta. Probá de nuevo.');
@@ -271,7 +271,7 @@ export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, on
     let alive = true;
     onBusy?.(true);
     const local = () => {
-    const list = pickConnected(articlesRef.current, 90);
+    const list = pickConnected(articlesRef.current, 45);
     if (list.length < 2) { setStatus('No hay coincidencias entre medios en las noticias actuales.'); onBusy?.(false); return; }
     if (!last) setStatus('Buscando coincidencias entre medios…');
     analyze('group', list).then(data => {

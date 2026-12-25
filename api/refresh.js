@@ -1,7 +1,7 @@
 // Reúne las noticias, las agrupa con Groq y guarda el resultado. Lo dispara la app cuando lo guardado está viejo.
 import newsHandler from './news.js';
 import { allow } from './_guard.js';
-import { pickModel, askJson, GROUP_SYSTEM, groupUser, readGroups, connectedBatches, neutralizeTitles, mergeRecent, groupInTurns, mergeGroups, groupBriefs, redis, storageConfigured } from './_shared.js';
+import { pickModel, askJson, GROUP_SYSTEM, groupUser, eventItems, resolveGroups, connectedBatches, neutralizeTitles, mergeRecent, groupInTurns, mergeGroups, groupBriefs, redis, storageConfigured } from './_shared.js';
 
 const MIN_MS = 20 * 60 * 1000;
 const fields = ({ title, summary, link, source, country, language, pubDate, topics, topic, entities }) => ({ title, summary: String(summary || '').slice(0, 400), link, source, country, language, pubDate, topics, topic, entities: (entities || []).map(e => ({ name: e.name })) });
@@ -34,14 +34,21 @@ export default async function handler(req, res) {
     try { articles = await mergeRecent(fresh); } catch (error) { console.error('mergeRecent', error.message); }
     const model = await pickModel(key);
     const groups = [];
-    // Tandas de 60 titulares, repartidas por tema; se corta si Groq rechaza una o si se acaba el tiempo de la función.
-    const batches = connectedBatches(articles, { size: 60, maxBatches: 4 });
+    // Las notas que ya están en un hecho no se vuelven a mandar: cada hecho entra como una sola línea.
+    const previous = mergeGroups([], current?.groups);
+    const grouped = new Set(previous.flatMap(g => g.articles.map(a => a.link)));
+    // Tandas de 45 líneas, repartidas por tema; se corta si Groq rechaza una o si se acaba el tiempo de la función.
+    const batches = connectedBatches([...articles.filter(a => !grouped.has(a.link)), ...eventItems(previous)], { size: 45, maxBatches: 5 });
     const { results, next } = await groupInTurns(batches, (current?.cursor || 0) % (batches.length || 1),
       list => askJson(model, key, GROUP_SYSTEM, groupUser(list), 2500), () => Date.now() - t0 < 38000);
-    for (const { list, out } of results) for (const g of readGroups(out, list)) groups.push({ title: g.title, topic: g.topic, articles: g.ids.map(i => fields(list[i])) });
+    for (const { list, out } of results) groups.push(...resolveGroups(out, list, fields));
     await neutralizeTitles(groups.map(g => Object.assign(g, { headlines: g.articles.map(a => a.title) })), model, key);
-    if (Date.now() - t0 < 46000) await groupBriefs(groups, model, key);
-    const found = mergeGroups(groups, current?.groups).filter(g => new Set(g.articles.map(a => a.source)).size > 1)
+    const merged = mergeGroups(groups, previous);
+    // El resumen "en común / difieren" se rehace solo en los hechos nuevos o que sumaron notas.
+    const sign = g => g.articles.map(a => a.link).sort().join('|');
+    const before = new Set(previous.map(sign));
+    if (Date.now() - t0 < 46000) await groupBriefs(merged.filter(g => !before.has(sign(g))), model, key);
+    const found = merged.filter(g => new Set(g.articles.map(a => a.source)).size > 1)
       .sort((a, b) => b.articles.length - a.articles.length).slice(0, 40).map(({ headlines, ...g }) => g);
     const state = { at: Date.now(), model, cursor: next, groups: found };
     await redis('SET', 'panorama:grupos', JSON.stringify(state), 'EX', 172800);

@@ -246,3 +246,20 @@ test('agrupación por turnos: si Groq rechaza una tanda se conserva lo anterior 
   const g = (link, hours) => ({ articles: [{ link, pubDate: new Date(Date.now() - hours * 36e5).toISOString() }] });
   assert.equal(mergeGroups([g('x', 1)], [g('x', 2), g('y', 10), g('z', 100)]).length, 2);
 });
+
+test('agrupación incremental: una nota nueva se suma al hecho previo y la fusión no pierde medios', async () => {
+  const { mergeGroups, eventItems, resolveGroups, connectedBatches, groupUser } = await import('../api/_shared.js');
+  const pubDate = new Date().toISOString();
+  const a = (source, link, title = link) => ({ source, link, title, pubDate });
+  const event = { title: 'Zelensky visita Kremlin', topic: 'war', articles: [a('A', '1'), a('B', '2'), a('C', '3')] };
+  const list = [...eventItems([event]), a('D', '4', 'Zelensky in Moscow Kremlin visit')];
+  assert.equal(connectedBatches(list)[0].length, 2, 'el hecho y la nota en inglés llegan a la misma tanda');
+  assert.match(groupUser(list), /HECHO: Zelensky/);
+  const [g] = resolveGroups({ groups: [{ title: 'otro', ids: [0, 1] }] }, list);
+  assert.equal(g.title, event.title);
+  assert.equal(g.articles.length, 4);
+  const merged = mergeGroups([{ title: 'nuevo', articles: [a('A', '1'), a('E', '5')] }], [event]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].articles.length, 4);
+  assert.equal(merged[0].title, event.title);
+});

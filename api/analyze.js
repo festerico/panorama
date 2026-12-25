@@ -51,9 +51,9 @@ export default async function handler(req, res) {
   if (!['group', 'frame'].includes(mode) || !Array.isArray(items) || items.length < 2) return res.status(400).json({ error: 'Pedido inválido.' });
   try {
     const model = await pickModel(key);
-    const ask = (system, user) => askJson(model, key, system, user);
+    const ask = (system, user) => askJson(model, key, system, user, mode === 'group' ? 2500 : 3500);
     if (mode === 'group') {
-      const list = items.slice(0, 90);
+      const list = items.slice(0, 45);
       const groups = readGroups(await ask(GROUP_SYSTEM, groupUser(list)), list);
       await neutralizeTitles(groups.map(g => Object.assign(g, { headlines: g.ids.map(i => list[i].title) })), model, key);
       return res.status(200).json({ model, groups: groups.map(({ headlines, ...g }) => g) });

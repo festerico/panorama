@@ -1,5 +1,12 @@
 # Historial
 
+## 4.27
+- Dos grupos que comparten una nota se fusionan sin perder medios.
+- Agrupación incremental: cada hecho ya armado viaja como una sola línea y las notas nuevas se le suman.
+- El prefiltro reconoce países y nombres frecuentes en inglés y portugués.
+- El modelo recibe la fecha y el comienzo del resumen de cada nota; tandas de 45.
+- Corregido: el texto para resumir "en común / difieren" llegaba sin saltos de línea.
+
 ## 4.26
 - La agrupación ya no se pierde entera cuando Groq rechaza una tanda por límite de uso: se guarda lo agrupado, se suma a los hechos de las últimas 72 horas y la próxima actualización sigue con lo pendiente. Tandas más chicas.
 - Si la actualización falla, la portada lo dice y muestra la causa.
