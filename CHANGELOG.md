@@ -1,5 +1,10 @@
 # Historial
 
+## 4.26
+- La agrupación ya no se pierde entera cuando Groq rechaza una tanda por límite de uso: se guarda lo agrupado, se suma a los hechos de las últimas 72 horas y la próxima actualización sigue con lo pendiente. Tandas más chicas.
+- Si la actualización falla, la portada lo dice y muestra la causa.
+- Una agrupación guardada en el navegador hace más de 48 horas ya no se muestra.
+
 ## 4.24
 - Tu burbuja ya no queda vacía: los hechos de dos medios entran (marcados como cobertura limitada); se listan también los que ya ves desde más de una posición; y una sección nueva muestra las notas más recientes de medios de las posiciones que tus medios no incluyen, sin depender de la agrupación.
 - Cuando no hay hechos agrupados, la sección explica por qué (estado de la portada) en lugar de quedar en blanco.

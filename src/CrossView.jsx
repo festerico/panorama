@@ -264,6 +264,7 @@ export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, on
     handledRefresh.current = refreshKey;
     let last;
     if (!force) { try { last = JSON.parse(localStorage.getItem(lastKey)); } catch {} }
+    if (last && Date.now() - last.at > 1728e5) last = undefined; // más de 48 h: se descarta
     if (last) { setGroups(last.found); setStatus(''); }
     // Una agrupación de menos de 30 minutos se reutiliza sin volver a consultar a Groq.
     if (last && Date.now() - last.at < 18e5) return;
@@ -292,6 +293,10 @@ export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, on
         const r = await fetch('/api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force }) });
         if (r.ok) { state = await read(); if (alive && state.groups) { setGroups(state.groups); setStatus(state.groups.length ? '' : 'No se encontraron hechos cubiertos por más de un medio.'); } }
         else if (!state.groups) return false;
+        else if (alive) { // antes el error se ocultaba y quedaban a la vista hechos viejos sin explicación
+          const { error: why } = await r.json().catch(() => ({}));
+          setStatus(`No se pudo actualizar la agrupación${why ? `: ${why}` : '.'} Se muestra la del ${fullDate(state.at)}.`);
+        }
       }
       return true;
     };

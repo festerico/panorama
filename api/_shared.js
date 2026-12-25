@@ -27,10 +27,10 @@ export async function pickModel(key) {
   return cachedModel;
 }
 
-export async function askJson(model, key, system, user) {
+export async function askJson(model, key, system, user, maxTokens = 3500) {
   await groqBudget();
   const reasoning = model.includes('gpt-oss') ? { reasoning_effort: 'low', include_reasoning: false } : {};
-  const body = { model, temperature: 0.1, max_completion_tokens: 3500, ...reasoning, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
+  const body = { model, temperature: 0.1, max_completion_tokens: maxTokens, ...reasoning, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
   let out;
   try { out = await groq('/chat/completions', key, { ...body, response_format: { type: 'json_object' } }); }
   catch (e) {
@@ -73,6 +73,32 @@ export function readGroups(out, list) {
   return (out.groups || []).map(g => ({ title: clip(g.title, 200), topic: clip(g.topic, 20),
     ids: [...new Set(g.ids || [])].filter(i => Number.isInteger(i) && list[i] && !used.has(i) && used.add(i)) }))
     .filter(g => g.ids.length > 1);
+}
+
+// El plan gratuito de Groq tiene pocos tokens por minuto y puede rechazar la segunda o tercera tanda.
+// Cada tanda que sale bien se conserva; la próxima actualización empieza por la que quedó pendiente.
+export async function groupInTurns(batches, start, ask, hasTime = () => true) {
+  const results = [];
+  let error = null;
+  for (let k = 0; k < batches.length && hasTime(); k++) {
+    const list = batches[(start + k) % batches.length];
+    try { results.push({ list, out: await ask(list) }); }
+    catch (e) { error = e; break; }
+  }
+  if (!results.length && error) throw error;
+  return { results, next: batches.length ? (start + results.length) % batches.length : 0 };
+}
+
+// Suma los hechos nuevos a los anteriores de las últimas 72 horas, sin repetir notas.
+export function mergeGroups(fresh, previous = [], now = Date.now()) {
+  const used = new Set(), out = [];
+  const recent = g => g.articles.some(a => now - (Date.parse(a.pubDate) || 0) < 72 * 36e5);
+  for (const g of [...fresh, ...previous.filter(recent)]) {
+    if (g.articles.some(a => used.has(a.link))) continue;
+    g.articles.forEach(a => used.add(a.link));
+    out.push(g);
+  }
+  return out;
 }
 
 // --- Selección de titulares (misma lógica que el navegador) ---

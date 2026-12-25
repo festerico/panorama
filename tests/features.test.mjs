@@ -235,3 +235,14 @@ test('titulares de los hechos: siempre en español', async () => {
   const { GROUP_SYSTEM } = await import('../api/_shared.js');
   assert.match(GROUP_SYSTEM, /siempre en español/);
 });
+
+test('agrupación por turnos: si Groq rechaza una tanda se conserva lo anterior y se retoma desde ahí', async () => {
+  const { groupInTurns, mergeGroups } = await import('../api/_shared.js');
+  let calls = 0;
+  const first = await groupInTurns(['a', 'b', 'c'], 0, async x => { if (++calls > 1) throw new Error('429'); return x; });
+  assert.equal(first.results.length, 1);
+  assert.equal(first.next, 1);
+  await assert.rejects(groupInTurns(['a'], 0, async () => { throw new Error('429'); }));
+  const g = (link, hours) => ({ articles: [{ link, pubDate: new Date(Date.now() - hours * 36e5).toISOString() }] });
+  assert.equal(mergeGroups([g('x', 1)], [g('x', 2), g('y', 10), g('z', 100)]).length, 2);
+});
