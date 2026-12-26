@@ -1,7 +1,7 @@
 // Reúne las noticias, las agrupa con Groq y guarda el resultado. Lo dispara la app cuando lo guardado está viejo.
 import newsHandler from './news.js';
 import { allow } from './_guard.js';
-import { pickModel, askJson, GROUP_SYSTEM, groupUser, eventItems, resolveGroups, connectedBatches, neutralizeTitles, mergeRecent, groupInTurns, mergeGroups, groupBriefs, redis, storageConfigured } from './_shared.js';
+import { pickModel, askJson, GROUP_SYSTEM, groupUser, eventItems, resolveGroups, connectedBatches, neutralizeTitles, mergeRecent, groupInTurns, mergeGroups, fixTitle, groupBriefs, redis, storageConfigured } from './_shared.js';
 
 const MIN_MS = 20 * 60 * 1000;
 const fields = ({ title, summary, link, source, country, language, pubDate, topics, topic, entities }) => ({ title, summary: String(summary || '').slice(0, 400), link, source, country, language, pubDate, topics, topic, entities: (entities || []).map(e => ({ name: e.name })) });
@@ -49,7 +49,7 @@ export default async function handler(req, res) {
     const before = new Set(previous.map(sign));
     if (Date.now() - t0 < 46000) await groupBriefs(merged.filter(g => !before.has(sign(g))), model, key);
     const found = merged.filter(g => new Set(g.articles.map(a => a.source)).size > 1)
-      .sort((a, b) => b.articles.length - a.articles.length).slice(0, 40).map(({ headlines, ...g }) => g);
+      .sort((a, b) => b.articles.length - a.articles.length).slice(0, 40).map(({ headlines, ...g }) => ({ ...g, title: fixTitle(g.title, g.articles) }));
     const state = { at: Date.now(), model, cursor: next, groups: found };
     await redis('SET', 'panorama:grupos', JSON.stringify(state), 'EX', 172800);
     return res.status(200).json({ ok: true, groups: found.length });

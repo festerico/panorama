@@ -1,6 +1,6 @@
 // Compara encuadres (y agrupa a pedido) con Groq. Requiere GROQ_API_KEY en Vercel.
 import { allow } from './_guard.js';
-import { fetchArticleText, groq, pickModel, askJson, clip, GROUP_SYSTEM, groupUser, readGroups, neutralizeTitles } from './_shared.js';
+import { fetchArticleText, groq, pickModel, askJson, clip, GROUP_SYSTEM, groupUser, readGroups, neutralizeTitles, fixTitle } from './_shared.js';
 
 const norm = v => String(v || '').toLowerCase().replace(/[“”"'‘’«»]/g, '').replace(/\s+/g, ' ').trim();
 
@@ -56,7 +56,7 @@ export default async function handler(req, res) {
       const list = items.slice(0, 45);
       const groups = readGroups(await ask(GROUP_SYSTEM, groupUser(list)), list);
       await neutralizeTitles(groups.map(g => Object.assign(g, { headlines: g.ids.map(i => list[i].title) })), model, key);
-      return res.status(200).json({ model, groups: groups.map(({ headlines, ...g }) => g) });
+      return res.status(200).json({ model, groups: groups.map(({ headlines, ...g }) => ({ ...g, title: fixTitle(g.title, g.ids.map(i => list[i])) })) });
     }
     const list = items.slice(0, 8);
     // Se lee la nota completa; el cupo de texto se reparte para no pasar el límite de Groq.

@@ -258,8 +258,28 @@ test('agrupación incremental: una nota nueva se suma al hecho previo y la fusi�
   const [g] = resolveGroups({ groups: [{ title: 'otro', ids: [0, 1] }] }, list);
   assert.equal(g.title, event.title);
   assert.equal(g.articles.length, 4);
-  const merged = mergeGroups([{ title: 'nuevo', articles: [a('A', '1'), a('E', '5')] }], [event]);
+  const merged = mergeGroups([{ title: 'Zelensky llega al Kremlin', articles: [a('A', '1'), a('E', '5')] }], [event]);
   assert.equal(merged.length, 1);
   assert.equal(merged[0].articles.length, 4);
   assert.equal(merged[0].title, event.title);
+});
+
+test('comparación equilibrada: el cupo no lo llena un solo lado; los títulos con huecos se reemplazan', async () => {
+  const { balancedOutlets, sideOf } = await import('../src/perspectives.js');
+  const { isBroken, fixTitle } = await import('../api/_shared.js');
+  const names = ['The Guardian', 'Página/12', 'El Destape', 'La Izquierda Diario', 'Tiempo Argentino', 'La Nación', 'Fox News'];
+  const picked = balancedOutlets(names.map(source => ({ source })), 4);
+  assert.deepEqual(new Set(picked.map(a => sideOf(a.source)).filter(Boolean)), new Set(names.map(sideOf).filter(Boolean)));
+  assert.ok(isBroken('El dólar cotiza a X pesos el 19 de diciembre'));
+  for (const ok of ['Elon Musk anuncia cambios en X', 'El papa Benedicto XVI', 'Brasil bloquea X por orden judicial']) assert.ok(!isBroken(ok), ok);
+  assert.equal(fixTitle('Cotiza a $X', [{ title: 'El dólar sube', language: 'es' }]), 'El dólar sube');
+});
+
+test('una sola nota mal ubicada no mezcla dos hechos ni queda repetida', async () => {
+  const { mergeGroups } = await import('../api/_shared.js');
+  const pubDate = new Date().toISOString();
+  const g = (title, ...links) => ({ title, articles: links.map(link => ({ link, source: link, pubDate })) });
+  const out = mergeGroups([g('Sube el dólar en Argentina', '1', '2', '9')], [g('Terremoto en Japón', '9', '3', '4')]);
+  assert.equal(out.length, 2);
+  assert.deepEqual(out.map(x => x.articles.length), [3, 2]);
 });

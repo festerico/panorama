@@ -1,5 +1,13 @@
 # Historial
 
+## 4.29
+- Para fusionar dos hechos ya no alcanza una nota en común: hacen falta dos, que uno contenga al otro, o títulos con nombres compartidos.
+- El resumen "en común / difieren" usa una nota por medio y alterna posiciones.
+
+## 4.28
+- La comparación elige hasta ocho medios alternando izquierda, centro y derecha.
+- Un título de hecho con un hueco ("a X pesos") se reemplaza por el titular de una de las notas.
+
 ## 4.27
 - Dos grupos que comparten una nota se fusionan sin perder medios.
 - Agrupación incremental: cada hecho ya armado viaja como una sola línea y las notas nuevas se le suman.

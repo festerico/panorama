@@ -128,3 +128,12 @@ export function otherSidesFeed(articles, mine = [], perSide = 4) {
     return { id: s.id, label: s.label, articles: items };
   }).filter(s => s.articles.length);
 }
+
+// Elige qué medios entran en la comparación: se toma uno de cada posición por turnos (y después público o sin
+// clasificar), para que el cupo no lo llene un solo lado. Dentro de cada posición se respeta el orden recibido.
+export function balancedOutlets(articles, max = 8) {
+  const queues = ['left', 'center', 'right', null].map(side => articles.filter(a => sideOf(a.source) === side));
+  const out = [];
+  for (let i = 0; out.length < max && queues.some(q => q[i]); i++) for (const q of queues) if (q[i] && out.length < max) out.push(q[i]);
+  return articles.filter(a => out.includes(a)); // el orden original no cambia
+}

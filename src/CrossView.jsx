@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { coverageStats } from './coverage.js';
 import { aboutArgentina, groupAboutArgentina } from './argentina.js';
-import { panorama, sharedAcrossSides, sideOf, blindSpot, bubbleNote, sidePhrase, outletCount, mineContrast } from './perspectives.js';
+import { panorama, sharedAcrossSides, sideOf, balancedOutlets, blindSpot, bubbleNote, sidePhrase, outletCount, mineContrast } from './perspectives.js';
 import { loadMine, saveMine } from './mine.js';
 import { MineSelector } from './MineSelector.jsx';
 import { groupScore } from './ranking.js';
@@ -169,7 +169,7 @@ export function Framing({ articles, onRead }) {
   const [attempt, setAttempt] = useState(0);
   const [showAll, setShowAll] = useState(false);
   const mine = loadMine();
-  const list = onePerOutlet(articles).slice(0, 8);
+  const list = balancedOutlets(onePerOutlet(articles));
   const id = list.map(a => a.link || a.title).join('|');
   useEffect(() => {
     let alive = true;
@@ -314,7 +314,7 @@ export function CrossView({ articles, loading, error, onOpen, refreshKey = 0, on
   const rest = shown ? shown.filter((g, i) => i !== leadAt && !outside.includes(g)) : [];
   useEffect(() => {
     if (!lead) return;
-    const items = onePerOutlet(lead.articles).slice(0, 8);
+    const items = balancedOutlets(onePerOutlet(lead.articles));
     if (items.length >= 2) analyze('frame', items).catch(() => {}); // deja listo el detalle del hecho principal
   }, [lead?.title]);
   const card = (g, i) => <GroupCard key={g.title + i} g={g} mine={mine} onOpen={onOpen} />;
